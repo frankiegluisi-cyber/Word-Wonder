@@ -814,6 +814,8 @@ export const LEVEL_CHAPTERS: ReadonlyArray<{
   subtitle: string;
   tier: DifficultyTier;
   range: string;
+  accent: string;
+  maxStars: number;
 }> = [
   {
     chapter: 1,
@@ -821,6 +823,8 @@ export const LEVEL_CHAPTERS: ReadonlyArray<{
     subtitle: '10×10 boards · 10 words · Forward horizontal, vertical & gentle diagonals',
     tier: 'Easy-Medium',
     range: 'Levels 1–6',
+    accent: '#D98A16',
+    maxStars: 18,
   },
   {
     chapter: 2,
@@ -828,6 +832,8 @@ export const LEVEL_CHAPTERS: ReadonlyArray<{
     subtitle: '11×11 boards · 11 words · Balanced diagonals, smart decoys & first reversed word',
     tier: 'Medium',
     range: 'Levels 7–12',
+    accent: '#4349B8',
+    maxStars: 18,
   },
   {
     chapter: 3,
@@ -835,6 +841,8 @@ export const LEVEL_CHAPTERS: ReadonlyArray<{
     subtitle: '12×12 boards · 12 words · Multi-directional mixes with reversed diagonals',
     tier: 'Medium-Hard',
     range: 'Levels 13–16',
+    accent: '#0F766E',
+    maxStars: 12,
   },
   {
     chapter: 4,
@@ -842,6 +850,50 @@ export const LEVEL_CHAPTERS: ReadonlyArray<{
     subtitle: '13×13 boards · 12 longer words · Full 8-way mastery & clever decoy prefixes',
     tier: 'Hard',
     range: 'Levels 17–20',
+    accent: '#5B46D6',
+    maxStars: 12,
+  },
+];
+
+export const STAR_MILESTONE_CHESTS: ReadonlyArray<{
+  id: string;
+  starsRequired: number;
+  name: string;
+  emoji: string;
+  coinsReward: number;
+  subtitle: string;
+}> = [
+  {
+    id: 'chest-12',
+    starsRequired: 12,
+    name: 'Sunlit Satchel',
+    emoji: '🎒',
+    coinsReward: 75,
+    subtitle: 'Chapter I Star Mastery',
+  },
+  {
+    id: 'chest-24',
+    starsRequired: 24,
+    name: 'Horizon Coffer',
+    emoji: '🧭',
+    coinsReward: 125,
+    subtitle: 'Chapter II Star Mastery',
+  },
+  {
+    id: 'chest-40',
+    starsRequired: 40,
+    name: 'Expedition Vault',
+    emoji: '🏆',
+    coinsReward: 180,
+    subtitle: 'Chapter III Star Mastery',
+  },
+  {
+    id: 'chest-55',
+    starsRequired: 55,
+    name: 'Aurora Crown Chest',
+    emoji: '👑',
+    coinsReward: 300,
+    subtitle: 'Grand Wonder Mastery',
   },
 ];
 

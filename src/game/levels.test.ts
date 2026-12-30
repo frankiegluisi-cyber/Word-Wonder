@@ -8,7 +8,13 @@ import {
   evaluateTracedSelection,
   getMatchingPrefixWords,
 } from './tracing';
-import { evaluateSpeedAndStars } from './difficulty';
+import {
+  computeComboPointsForHit,
+  computeHintBonus,
+  computeSpeedBonus,
+  evaluateLevelScore,
+  evaluateSpeedAndStars,
+} from './difficulty';
 import {
   computeNextCombo,
   formatShareCode,
@@ -16,11 +22,20 @@ import {
   parseShareCode,
 } from './daily';
 import {
+  getDailyLeaderboard,
+  getGlobalLeaderboard,
+  getLevelLeaderboard,
+} from './leaderboard';
+import {
+  claimMilestoneChest,
   createDefaultSaveState,
+  getTotalScore,
+  getTotalStars,
   isLevelUnlocked,
   normalizeSaveState,
   purchaseShopItem,
   recordLevelCompletion,
+  updatePlayerProfile,
   updateSettings,
 } from './storage';
 
@@ -262,4 +277,157 @@ test('progression unlocking, backward-compatible save migration, Test Mode, and 
   const buy = purchaseShopItem(save, 'trail-cotton-candy');
   assert.equal(buy.ok, true);
   assert.equal(buy.nextState.equippedTrail, 'cotton-candy');
+});
+
+test('3-star scoring formula: hint tiers, monotonic speed bonus, combo cap, and 1/2/3 star thresholds', () => {
+  const lvl1 = LEVELS[0];
+  const { speedThresholds, starThresholds, wordCount } = lvl1.difficulty;
+
+  assert.equal(starThresholds.oneStar, 1000);
+  assert.equal(starThresholds.twoStar, 1420);
+  assert.equal(starThresholds.threeStar, 1780);
+
+  // Hint bonus tiers: 0 -> 300, 1 -> 150, 2 -> 50, 3+ -> 0
+  assert.equal(computeHintBonus(0), 300);
+  assert.equal(computeHintBonus(1), 150);
+  assert.equal(computeHintBonus(2), 50);
+  assert.equal(computeHintBonus(3), 0);
+  assert.equal(computeHintBonus(7), 0);
+
+  // Speed bonus is monotonic decreasing with elapsedSec
+  const fastSpeed = computeSpeedBonus(15, speedThresholds);
+  const midSpeed = computeSpeedBonus(speedThresholds.speedySec, speedThresholds);
+  const slowSpeed = computeSpeedBonus(speedThresholds.cozySec * 3, speedThresholds);
+  assert.ok(fastSpeed >= 500 && fastSpeed <= 600);
+  assert.ok(midSpeed < fastSpeed && midSpeed >= 300);
+  assert.equal(slowSpeed, 0);
+
+  // Slow + 3 hints -> 1 star floor
+  const oneStarRun = evaluateLevelScore({
+    wordsFound: wordCount,
+    totalWords: wordCount,
+    elapsedSec: speedThresholds.cozySec * 3,
+    hintsUsed: 3,
+    streakPoints: 0,
+    bonusWordsCount: 0,
+    foundSecretGolden: false,
+    thresholds: speedThresholds,
+    starThresholds,
+  });
+  assert.equal(oneStarRun.stars, 1);
+  assert.equal(oneStarRun.totalScore, 1000);
+  assert.equal(oneStarRun.nextStarScore, 1420);
+  assert.equal(oneStarRun.pointsToNextStar, 420);
+
+  // Speedy + 1 hint + 2x combo -> 2 stars
+  const twoStarRun = evaluateLevelScore({
+    wordsFound: wordCount,
+    totalWords: wordCount,
+    elapsedSec: speedThresholds.speedySec,
+    hintsUsed: 1,
+    streakPoints: computeComboPointsForHit(2),
+    bonusWordsCount: 0,
+    foundSecretGolden: false,
+    thresholds: speedThresholds,
+    starThresholds,
+  });
+  assert.equal(twoStarRun.stars, 2);
+
+  // Lightning + 0 hints -> 3 stars (>= 1780)
+  const threeStarRun = evaluateLevelScore({
+    wordsFound: wordCount,
+    totalWords: wordCount,
+    elapsedSec: Math.max(10, speedThresholds.lightningSec - 5),
+    hintsUsed: 0,
+    streakPoints: 150,
+    bonusWordsCount: 1,
+    foundSecretGolden: true,
+    thresholds: speedThresholds,
+    starThresholds,
+  });
+  assert.equal(threeStarRun.stars, 3);
+  assert.equal(threeStarRun.nextStarScore, null);
+  assert.equal(threeStarRun.pointsToNextStar, 0);
+});
+
+test('Milestone chests and Leaderboard ranking/persistence (Global, Per-Stage, Daily, Profile)', () => {
+  let save = createDefaultSaveState();
+
+  // Locked chest cannot be claimed
+  const lockedClaim = claimMilestoneChest(save, 'chest-12');
+  assert.equal(lockedClaim.ok, false);
+
+  // Update player profile
+  save = updatePlayerProfile(save, { displayName: 'Nova Wordsmith', avatarEmoji: '🦉' });
+  assert.equal(save.playerProfile.displayName, 'Nova Wordsmith');
+  assert.equal(save.playerProfile.avatarEmoji, '🦉');
+
+  // Record high-score 3-star runs across 4 levels (12 stars)
+  for (let id = 1; id <= 4; id++) {
+    const res = recordLevelCompletion(save, {
+      levelId: id,
+      elapsedSec: 25,
+      stars: 3,
+      speedTier: 'lightning',
+      wordsCount: 10,
+      bonusCount: 2,
+      coinsEarned: 75,
+      score: 2150,
+      hintsUsed: 0,
+      maxCombo: 4,
+      seed: 123456,
+    });
+    save = res.nextState;
+  }
+
+  assert.equal(getTotalStars(save), 12);
+  assert.equal(getTotalScore(save), 8600);
+
+  // Now chest-12 is unlockable once
+  const firstClaim = claimMilestoneChest(save, 'chest-12');
+  assert.equal(firstClaim.ok, true);
+  assert.equal(firstClaim.coinsAwarded, 75);
+  save = firstClaim.nextState;
+  const dupClaim = claimMilestoneChest(save, 'chest-12');
+  assert.equal(dupClaim.ok, false);
+
+  // Global leaderboard includes player with updated name & rank
+  const globalLb = getGlobalLeaderboard(save);
+  const playerGlobal = globalLb.entries.find((e) => e.isPlayer);
+  assert.ok(playerGlobal);
+  assert.equal(playerGlobal.displayName, 'Nova Wordsmith');
+  assert.equal(playerGlobal.totalStars, 12);
+  assert.ok(globalLb.playerRank !== null && globalLb.playerRank < globalLb.totalEntries);
+
+  // Per-stage leaderboard ranks player near the top with 2150 pts
+  const stageLb = getLevelLeaderboard(save, 1);
+  assert.ok(stageLb.playerRank !== null);
+  assert.equal(stageLb.entries[stageLb.playerRank - 1].isPlayer, true);
+
+  // Daily challenge persistence & leaderboard
+  const daily = getDailyChallenge(new Date('2026-12-30T10:00:00'));
+  const dailyCompletion = recordLevelCompletion(save, {
+    levelId: daily.levelId,
+    elapsedSec: 32,
+    stars: 3,
+    speedTier: 'lightning',
+    wordsCount: 10,
+    bonusCount: 1,
+    coinsEarned: 100,
+    dailyDateKey: daily.dateKey,
+    score: 2040,
+    hintsUsed: 0,
+    maxCombo: 3,
+    seed: daily.seed,
+  });
+  save = dailyCompletion.nextState;
+  assert.ok(save.dailyRuns[daily.dateKey]);
+  const dailyLb = getDailyLeaderboard(save, daily);
+  assert.ok(dailyLb.playerRank !== null);
+
+  // Round-trip normalizeSaveState preserves new fields cleanly
+  const roundTrip = normalizeSaveState(JSON.parse(JSON.stringify(save)));
+  assert.equal(roundTrip.playerProfile.displayName, 'Nova Wordsmith');
+  assert.equal(roundTrip.claimedMilestoneChests.includes('chest-12'), true);
+  assert.equal(roundTrip.dailyRuns[daily.dateKey].score, 2040);
 });

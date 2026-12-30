@@ -8,6 +8,7 @@ import {
   Pause,
   RefreshCw,
   Sparkles,
+  Star,
   Volume2,
   VolumeX,
   Zap,
@@ -15,6 +16,7 @@ import {
 import {
   cancelSpeechSafely,
   playBonusWord,
+  playComboMilestone,
   playSecretGoldenWord,
   playStageClearFanfare,
   playTraceStep,
@@ -30,7 +32,11 @@ import {
   DAILY_BONUS_COINS,
   formatShareCode,
 } from '../game/daily';
-import { evaluateSpeedAndStars, formatDuration } from '../game/difficulty';
+import {
+  computeComboPointsForHit,
+  evaluateLevelScore,
+  formatDuration,
+} from '../game/difficulty';
 import { BOARD_PAPERS, TRAIL_STYLES, WHISPER_PEEK_COST } from '../game/shop';
 import {
   computeSnappedCells,
@@ -39,7 +45,14 @@ import {
   readCellsWord,
   SECRET_GOLDEN_WORD_COINS,
 } from '../game/tracing';
-import { CellCoord, DIRECTIONS, PlacedWord, SaveStateV2, SpeedTierId } from '../game/types';
+import {
+  CellCoord,
+  DIRECTIONS,
+  PlacedWord,
+  SaveStateV2,
+  ScoreBreakdown,
+  SpeedTierId,
+} from '../game/types';
 import { useLiveWordBoard } from '../hooks/useLiveWordBoard';
 import { ParticleCanvas, ParticleCanvasHandle } from './ParticleCanvas';
 import { ThemeCornerMotif } from './ThemeCornerMotif';
@@ -63,6 +76,11 @@ export interface StageCompletionPayload {
   bonusCoins: number;
   firstClearCoins: number;
   totalCoins: number;
+  hintsUsed: number;
+  streakPoints: number;
+  scoreBreakdown: ScoreBreakdown;
+  isNewBestScore?: boolean;
+  stageRank?: number | null;
 }
 
 interface WordBoardScreenProps {
@@ -135,6 +153,7 @@ export function WordBoardScreen({
   const [secretGoldenFound, setSecretGoldenFound] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [freeHintsLeft, setFreeHintsLeft] = useState(1);
+  const [hintsUsed, setHintsUsed] = useState(0);
   const [activeHint, setActiveHint] = useState<ActiveSmartHint | null>(null);
   const [recentlyFoundWord, setRecentlyFoundWord] = useState<string | null>(null);
   const [phoneticGlowWord, setPhoneticGlowWord] = useState<string | null>(null);
@@ -147,6 +166,7 @@ export function WordBoardScreen({
   // Combo speed streak (8-second window)
   const [combo, setCombo] = useState(1);
   const [maxCombo, setMaxCombo] = useState(1);
+  const [streakPoints, setStreakPoints] = useState(0);
   const [comboCoinsEarned, setComboCoinsEarned] = useState(0);
   const lastFoundMsRef = useRef<number | null>(null);
   const comboExpiryTimerRef = useRef<number | null>(null);
@@ -173,6 +193,33 @@ export function WordBoardScreen({
   const unfoundWordsList = useMemo(
     () => board.placements.filter((p) => !foundWordsSet.has(p.word)).map((p) => p.word),
     [board.placements, foundWordsSet]
+  );
+
+  const projectedScore = useMemo(
+    () =>
+      evaluateLevelScore({
+        wordsFound: foundWords.length,
+        totalWords: board.placements.length,
+        elapsedSec,
+        hintsUsed,
+        streakPoints,
+        bonusWordsCount: foundBonusWords.length,
+        foundSecretGolden: secretGoldenFound,
+        thresholds: level.difficulty.speedThresholds,
+        starThresholds: level.difficulty.starThresholds,
+        projectCompletion: true,
+      }),
+    [
+      board.placements.length,
+      elapsedSec,
+      foundBonusWords.length,
+      foundWords.length,
+      hintsUsed,
+      level.difficulty.speedThresholds,
+      level.difficulty.starThresholds,
+      secretGoldenFound,
+      streakPoints,
+    ]
   );
 
   const showToast = useCallback((text: string, tone: ToastMessage['tone']) => {
@@ -220,6 +267,7 @@ export function WordBoardScreen({
     setSecretGoldenFound(false);
     setElapsedSec(0);
     setFreeHintsLeft(1);
+    setHintsUsed(0);
     setActiveHint(null);
     setRecentlyFoundWord(null);
     setPhoneticGlowWord(null);
@@ -229,6 +277,7 @@ export function WordBoardScreen({
     setDragCells([]);
     setCombo(1);
     setMaxCombo(1);
+    setStreakPoints(0);
     setComboCoinsEarned(0);
     lastFoundMsRef.current = null;
     setIsClearingCascade(false);
@@ -393,6 +442,11 @@ export function WordBoardScreen({
         setCombo(nextCombo);
         const nextMaxCombo = Math.max(maxCombo, nextCombo);
         setMaxCombo(nextMaxCombo);
+        const hitStreakPts = computeComboPointsForHit(nextCombo);
+        const nextStreakPoints = streakPoints + hitStreakPts;
+        if (hitStreakPts > 0) {
+          setStreakPoints(nextStreakPoints);
+        }
 
         if (comboExpiryTimerRef.current !== null) {
           window.clearTimeout(comboExpiryTimerRef.current);
@@ -408,6 +462,9 @@ export function WordBoardScreen({
         }
 
         playWordFound(save.settings.soundEnabled, nextCombo);
+        if (nextCombo >= 3) {
+          playComboMilestone(nextCombo, save.settings.soundEnabled);
+        }
         emitRibbonConfetti(
           outcome.placement.cells,
           [outcome.placement.color, ...trailStyle.particleColors],
@@ -436,17 +493,29 @@ export function WordBoardScreen({
           setIsClearingCascade(true);
           playStageClearFanfare(save.settings.soundEnabled);
           const totalComboCoins = comboCoinsEarned + comboBonusCoins;
+          const scoreBreakdown = evaluateLevelScore({
+            wordsFound: nextFound.length,
+            totalWords: board.placements.length,
+            elapsedSec,
+            hintsUsed,
+            streakPoints: nextStreakPoints,
+            bonusWordsCount: foundBonusWords.length,
+            foundSecretGolden: secretGoldenFound,
+            thresholds: level.difficulty.speedThresholds,
+            starThresholds: level.difficulty.starThresholds,
+            projectCompletion: false,
+          });
+          particleRef.current?.celebrateStars(
+            scoreBreakdown.stars,
+            trailStyle.particleColors
+          );
 
           const finishRun = () => {
             setIsClearingCascade(false);
             setIsCompleted(true);
-            const speedEval = evaluateSpeedAndStars(
-              elapsedSec,
-              level.difficulty.speedThresholds
-            );
             const isFirstClear = !save.levels[level.id]?.completed;
             const baseCoins = level.difficulty.baseClearCoins;
-            const speedCoins = speedEval.speedBonusCoins;
+            const speedCoins = scoreBreakdown.speedBonusCoins;
             const bonusCoins =
               foundBonusWords.length * 5 +
               (secretGoldenFound ? SECRET_GOLDEN_WORD_COINS : 0);
@@ -458,9 +527,9 @@ export function WordBoardScreen({
               levelId: level.id,
               seed,
               elapsedSec,
-              stars: speedEval.stars,
-              speedTier: speedEval.tier,
-              speedLabel: speedEval.label,
+              stars: scoreBreakdown.stars,
+              speedTier: scoreBreakdown.speedTier,
+              speedLabel: scoreBreakdown.speedLabel,
               wordsCount: nextFound.length,
               bonusWords: foundBonusWords,
               secretGoldenWord:
@@ -482,13 +551,16 @@ export function WordBoardScreen({
                 totalComboCoins +
                 firstClearCoins +
                 dailyBonusCoins,
+              hintsUsed,
+              streakPoints: nextStreakPoints,
+              scoreBreakdown,
             });
           };
 
           if (save.settings.reducedMotion) {
             finishRun();
           } else {
-            clearCascadeTimerRef.current = window.setTimeout(finishRun, 680);
+            clearCascadeTimerRef.current = window.setTimeout(finishRun, 700);
           }
         }
       } else if (outcome.kind === 'secret-golden') {
@@ -542,6 +614,7 @@ export function WordBoardScreen({
       foundBonusWords,
       foundWords,
       foundWordsSet,
+      hintsUsed,
       isClearingCascade,
       isCompleted,
       isDailyChallenge,
@@ -558,6 +631,7 @@ export function WordBoardScreen({
       secretGoldenFound,
       seed,
       showToast,
+      streakPoints,
       trailStyle.particleColors,
       triggerPhoneticGlow,
     ]
@@ -643,6 +717,7 @@ export function WordBoardScreen({
     }
 
     playWhisperChime(save.settings.soundEnabled);
+    setHintsUsed((h) => h + 1);
     setActiveHint({
       word: target.word,
       whisper: target.whisper,
@@ -830,9 +905,9 @@ export function WordBoardScreen({
       {/* 1. COMPACT SINGLE-ROW TOP HUD (~48px, ZERO OVERLAP) */}
       <header
         data-testid="game-top-hud"
-        className="z-20 flex h-12 shrink-0 items-center justify-between gap-1.5 border-b px-2 sm:px-4"
+        className="ww-glass-panel z-20 flex h-12 shrink-0 items-center justify-between gap-1.5 border-b px-2 sm:px-4"
         style={{
-          backgroundColor: save.settings.highContrast ? '#FFFFFF' : 'rgba(255,253,249,0.94)',
+          backgroundColor: save.settings.highContrast ? '#FFFFFF' : 'rgba(255,253,249,0.9)',
           borderColor: boardBorderColor,
         }}
       >
@@ -852,7 +927,7 @@ export function WordBoardScreen({
           </button>
 
           <span
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-base"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-base shadow-2xs"
             style={{ backgroundColor: level.theme.canvasAccent }}
             aria-hidden="true"
           >
@@ -888,8 +963,9 @@ export function WordBoardScreen({
 
           {combo >= 2 && (
             <span
+              key={combo}
               data-testid="combo-badge"
-              className="rounded-md bg-[#f59e0b] px-1.5 py-0.5 text-[10px] font-extrabold text-[#1f1606]"
+              className="animate-combo-pulse rounded-md bg-[#f59e0b] px-1.5 py-0.5 text-[10px] font-extrabold text-[#1f1606] shadow-2xs"
             >
               x{combo}
             </span>
@@ -976,6 +1052,66 @@ export function WordBoardScreen({
           </button>
         </div>
       </header>
+
+      {/* Ultra-slim Mobile Live Star Pace Strip (md:hidden) */}
+      <div
+        data-testid="mobile-star-pace"
+        className="flex md:hidden h-6 shrink-0 items-center justify-between gap-2 border-b px-2.5 text-[10px] font-bold tabular-nums"
+        style={{
+          backgroundColor: save.settings.highContrast ? '#FFFFFF' : 'rgba(255,253,249,0.78)',
+          borderColor: boardBorderColor,
+        }}
+      >
+        <div className="flex items-center gap-1">
+          {[1, 2, 3].map((s) => (
+            <Star
+              key={s}
+              className={`h-3 w-3 ${
+                s <= projectedScore.stars
+                  ? 'fill-[#f59e0b] text-[#d97706]'
+                  : 'fill-transparent text-[#c8c0b4]'
+              }`}
+              aria-hidden="true"
+            />
+          ))}
+          <span className="font-mono-num ml-0.5">{projectedScore.totalScore}</span>
+          <span className="opacity-65">
+            / {projectedScore.starThresholds.threeStar}
+          </span>
+        </div>
+
+        <div className="flex-1 max-w-[90px] h-1.5 rounded-full bg-black/10 overflow-hidden">
+          <div
+            className="h-full rounded-full transition-all duration-300"
+            style={{
+              width: `${Math.min(
+                100,
+                Math.round(
+                  (projectedScore.totalScore / projectedScore.starThresholds.threeStar) * 100
+                )
+              )}%`,
+              backgroundColor:
+                projectedScore.stars === 3
+                  ? '#f59e0b'
+                  : projectedScore.stars === 2
+                  ? '#0284c7'
+                  : '#16a34a',
+            }}
+          />
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span
+            className={`rounded px-1 py-0.2 ${
+              hintsUsed === 0
+                ? 'bg-[#dcfce7] text-[#166534]'
+                : 'bg-[#fef3c7] text-[#92400e]'
+            }`}
+          >
+            {hintsUsed === 0 ? 'Clean +300' : `${hintsUsed} hint`}
+          </span>
+        </div>
+      </div>
 
       {/* 2. MAIN ADAPTIVE PLAY AREA (flex-1 min-h-0 overflow-hidden) */}
       <main className="mx-auto flex w-full max-w-6xl flex-1 min-h-0 flex-col overflow-hidden md:grid md:grid-cols-12 md:gap-4 md:px-4 md:py-2.5">
@@ -1256,28 +1392,28 @@ export function WordBoardScreen({
         {/* Phone Portrait: One-Handed Bottom Mode Words Tray */}
         {save.settings.wordsPosition === 'bottom' && renderMobileWordsTray()}
 
-        {/* Tablet / Landscape Side Companion Panel (md+) — 100% Scroll-Free */}
+        {/* Tablet / Landscape Side Companion Panel (md+) — Simultaneous & Scannable */}
         <aside
           aria-label="Puzzle words and tools"
           data-testid="desktop-words-panel"
-          className="hidden md:col-span-5 md:flex md:h-full md:min-h-0 md:flex-col md:justify-center md:gap-3 md:overflow-hidden lg:col-span-4"
+          className="hidden md:col-span-5 md:flex md:h-full md:min-h-0 md:flex-col md:justify-center md:gap-2.5 md:overflow-y-auto lg:col-span-4"
         >
           {/* Words to Find Card (all words visible simultaneously, zero scroll) */}
           <div
-            className="rounded-3xl border p-4 shadow-xs"
+            className="ww-parchment-card rounded-3xl border p-3.5"
             style={{
               backgroundColor: save.settings.highContrast ? '#FFFFFF' : '#FFFDF9',
               borderColor: boardBorderColor,
             }}
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-bold">Words to Find</h2>
+              <h2 className="font-display text-base font-bold lg:text-lg">Words to Find</h2>
               <span className="text-xs font-bold opacity-70 tabular-nums">
                 {board.placements.length - foundWords.length} left
               </span>
             </div>
 
-            <div className="mt-3 grid grid-cols-2 gap-1.5">
+            <div className="mt-2.5 grid grid-cols-2 gap-1.5">
               {board.placements.map((placement) => {
                 const isFound = foundWordsSet.has(placement.word);
                 const isHinted = activeHint?.word === placement.word;
@@ -1329,16 +1465,85 @@ export function WordBoardScreen({
             </div>
           </div>
 
-          {/* Smart Hint + Direction Peek Card */}
+          {/* Live 3-Star Pace Card */}
           <div
-            className="rounded-3xl border p-4 shadow-xs"
+            data-testid="desktop-star-pace"
+            className="ww-parchment-card rounded-3xl border p-3.5"
             style={{
               backgroundColor: save.settings.highContrast ? '#FFFFFF' : '#FFFDF9',
               borderColor: boardBorderColor,
             }}
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-base font-bold">Smart Hint & Whisper</h2>
+              <div className="flex items-center gap-1.5">
+                {[1, 2, 3].map((s) => (
+                  <Star
+                    key={s}
+                    className={`h-4 w-4 ${
+                      s <= projectedScore.stars
+                        ? 'fill-[#f59e0b] text-[#b45309]'
+                        : 'fill-[#ece6da] text-[#ccc3b3]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                ))}
+                <span className="font-mono-num text-sm font-extrabold">
+                  {projectedScore.totalScore.toLocaleString()}
+                </span>
+                <span className="text-[11px] font-semibold opacity-65">pts pace</span>
+              </div>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                  projectedScore.stars === 3
+                    ? 'bg-[#fef3c7] text-[#92400e]'
+                    : 'bg-black/6 text-current opacity-85'
+                }`}
+              >
+                {projectedScore.stars === 3
+                  ? '3★ Pace!'
+                  : `+${projectedScore.pointsToNextStar} to ${projectedScore.stars + 1}★`}
+              </span>
+            </div>
+
+            <div className="relative mt-2 h-2 w-full overflow-hidden rounded-full bg-black/10">
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.round(
+                      (projectedScore.totalScore / projectedScore.starThresholds.threeStar) * 100
+                    )
+                  )}%`,
+                  background:
+                    projectedScore.stars === 3
+                      ? 'linear-gradient(90deg, #f59e0b 0%, #eab308 100%)'
+                      : projectedScore.stars === 2
+                      ? '#0284c7'
+                      : '#16a34a',
+                }}
+              />
+            </div>
+
+            <div className="mt-2 flex items-center justify-between gap-2 text-[11px] font-semibold opacity-80 tabular-nums">
+              <span>Speed +{projectedScore.speedBonus}</span>
+              <span>
+                {hintsUsed === 0 ? 'Clean +300' : `${hintsUsed} hint (+${projectedScore.hintBonus})`}
+              </span>
+              <span>3★ ≥ {projectedScore.starThresholds.threeStar}</span>
+            </div>
+          </div>
+
+          {/* Smart Hint + Direction Peek Card */}
+          <div
+            className="ww-parchment-card rounded-3xl border p-3.5"
+            style={{
+              backgroundColor: save.settings.highContrast ? '#FFFFFF' : '#FFFDF9',
+              borderColor: boardBorderColor,
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-sm font-bold lg:text-base">Smart Hint &amp; Whisper</h2>
               <span className="text-[11px] font-bold opacity-75">
                 {activeHint?.stage === 1
                   ? 'Free Direction Peek'
@@ -1362,9 +1567,8 @@ export function WordBoardScreen({
                 <p className="mt-1 italic leading-snug">“{activeHint.whisper}”</p>
               </div>
             ) : (
-              <p className="mt-1.5 text-xs leading-snug opacity-75">
-                Tap once to pulse the first letter & clue; tap again to reveal the second letter
-                for direction.
+              <p className="mt-1 text-[11px] leading-snug opacity-75">
+                Tap to pulse 1st letter + clue (0 hints = +300 Clean-Play pts).
               </p>
             )}
 
@@ -1372,7 +1576,7 @@ export function WordBoardScreen({
               type="button"
               onClick={() => triggerSmartHint()}
               data-testid="whisper-peek-btn"
-              className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-white transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer"
+              className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-white transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer"
               style={{
                 backgroundColor: level.theme.accent,
                 color: level.theme.accentContrast,
@@ -1391,7 +1595,7 @@ export function WordBoardScreen({
 
           {/* Secret Golden Word & Bonus Card */}
           <div
-            className="rounded-3xl border p-3.5 shadow-xs"
+            className="ww-parchment-card rounded-3xl border p-3"
             style={{
               backgroundColor: save.settings.highContrast ? '#FFFFFF' : '#FFFDF9',
               borderColor: boardBorderColor,
@@ -1404,19 +1608,19 @@ export function WordBoardScreen({
               </span>
               <span className="tabular-nums text-[11px] opacity-80">
                 {secretGoldenFound && board.secretGoldenWord
-                  ? `★ ${board.secretGoldenWord.word} (+25)`
-                  : '1 hidden · +25 coins'}
+                  ? `★ ${board.secretGoldenWord.word} (+200 pts)`
+                  : '1 hidden · +200 pts'}
               </span>
             </div>
 
-            <div className="mt-2 flex items-center justify-between gap-2 text-[11px] opacity-80">
-              <span>Extra Bonus Words (+5 ea): {foundBonusWords.length}</span>
+            <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] opacity-80">
+              <span>Bonus Words (+75 pts ea): {foundBonusWords.length}</span>
               {combo >= 2 && (
                 <span className="font-bold text-[#7c3aed]">x{combo} Combo Streak!</span>
               )}
             </div>
             {foundBonusWords.length > 0 && (
-              <div className="mt-1.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] font-bold text-[#8a4b08]">
+              <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] font-bold text-[#8a4b08]">
                 {foundBonusWords.slice(0, 8).map((w) => (
                   <span key={w}>{w}</span>
                 ))}

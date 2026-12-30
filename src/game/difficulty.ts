@@ -2,8 +2,10 @@ import {
   DifficultyTier,
   DirectionKey,
   LevelDifficultySpec,
+  ScoreBreakdown,
   SpeedThresholds,
   SpeedTierId,
+  StarThresholds,
 } from './types';
 
 export function getTierForLevel(levelId: number): DifficultyTier {
@@ -147,6 +149,25 @@ export function computeSpeedThresholds(params: {
   };
 }
 
+export const SCORE_CONSTANTS = {
+  POINTS_PER_WORD: 100,
+  MAX_SPEED_BONUS: 600,
+  HINT_BONUSES: [300, 150, 50, 0] as readonly number[],
+  COMBO_STEP_POINTS: 50,
+  MAX_STREAK_BONUS: 450,
+  POINTS_PER_BONUS_WORD: 75,
+  GOLDEN_WORD_POINTS: 200,
+} as const;
+
+export function computeStarThresholds(wordCount: number): StarThresholds {
+  const base = wordCount * SCORE_CONSTANTS.POINTS_PER_WORD;
+  return {
+    oneStar: base,
+    twoStar: base + 420,
+    threeStar: base + 780,
+  };
+}
+
 export function buildLevelDifficultySpec(levelId: number, words: string[]): LevelDifficultySpec {
   const gridSize = getGridSizeForLevel(levelId);
   const wordCount = getWordCountForLevel(levelId);
@@ -175,6 +196,7 @@ export function buildLevelDifficultySpec(levelId: number, words: string[]): Leve
     decoyRate,
     avgWordLength,
     speedThresholds,
+    starThresholds: computeStarThresholds(wordCount),
     baseClearCoins: 30 + levelId * 4,
   };
 }
@@ -200,6 +222,102 @@ export function evaluateSpeedAndStars(
     return { tier: 'cozy', label: 'Cozy', stars: 2, speedBonusCoins: 10 };
   }
   return { tier: 'relaxed', label: 'Relaxed', stars: 1, speedBonusCoins: 4 };
+}
+
+export function computeSpeedBonus(elapsedSec: number, thresholds: SpeedThresholds): number {
+  const safeSec = Math.max(0, elapsedSec);
+  if (safeSec <= thresholds.lightningSec) {
+    const ratio = (thresholds.lightningSec - safeSec) / Math.max(1, thresholds.lightningSec);
+    return Math.min(600, Math.max(500, 500 + Math.round(ratio * 100)));
+  }
+  if (safeSec <= thresholds.speedySec) {
+    const span = Math.max(1, thresholds.speedySec - thresholds.lightningSec);
+    const ratio = (safeSec - thresholds.lightningSec) / span;
+    return Math.round(500 - ratio * 180);
+  }
+  if (safeSec <= thresholds.cozySec) {
+    const span = Math.max(1, thresholds.cozySec - thresholds.speedySec);
+    const ratio = (safeSec - thresholds.speedySec) / span;
+    return Math.round(320 - ratio * 200);
+  }
+  const decay = (safeSec - thresholds.cozySec) / Math.max(1, thresholds.cozySec);
+  return Math.max(0, Math.round(120 * (1 - decay)));
+}
+
+export function computeHintBonus(hintsUsed: number): number {
+  const idx = Math.min(SCORE_CONSTANTS.HINT_BONUSES.length - 1, Math.max(0, Math.floor(hintsUsed)));
+  return SCORE_CONSTANTS.HINT_BONUSES[idx];
+}
+
+export function computeComboPointsForHit(nextCombo: number): number {
+  return nextCombo >= 2 ? (nextCombo - 1) * SCORE_CONSTANTS.COMBO_STEP_POINTS : 0;
+}
+
+export function evaluateLevelScore(params: {
+  wordsFound: number;
+  totalWords: number;
+  elapsedSec: number;
+  hintsUsed: number;
+  streakPoints: number;
+  bonusWordsCount: number;
+  foundSecretGolden: boolean;
+  thresholds: SpeedThresholds;
+  starThresholds: StarThresholds;
+  projectCompletion?: boolean;
+}): ScoreBreakdown {
+  const {
+    wordsFound,
+    totalWords,
+    elapsedSec,
+    hintsUsed,
+    streakPoints,
+    bonusWordsCount,
+    foundSecretGolden,
+    thresholds,
+    starThresholds,
+    projectCompletion = false,
+  } = params;
+
+  const effectiveWords = projectCompletion ? totalWords : Math.max(0, wordsFound);
+  const wordScore = effectiveWords * SCORE_CONSTANTS.POINTS_PER_WORD;
+  const speedBonus = computeSpeedBonus(elapsedSec, thresholds);
+  const hintBonus = computeHintBonus(hintsUsed);
+  const streakBonus = Math.min(SCORE_CONSTANTS.MAX_STREAK_BONUS, Math.max(0, Math.round(streakPoints)));
+  const bonusWordScore = Math.max(0, bonusWordsCount) * SCORE_CONSTANTS.POINTS_PER_BONUS_WORD;
+  const goldenWordScore = foundSecretGolden ? SCORE_CONSTANTS.GOLDEN_WORD_POINTS : 0;
+  const totalScore =
+    wordScore + speedBonus + hintBonus + streakBonus + bonusWordScore + goldenWordScore;
+
+  let stars: 1 | 2 | 3 = 1;
+  if (totalScore >= starThresholds.threeStar) {
+    stars = 3;
+  } else if (totalScore >= starThresholds.twoStar) {
+    stars = 2;
+  }
+
+  const nextStarScore =
+    stars === 1 ? starThresholds.twoStar : stars === 2 ? starThresholds.threeStar : null;
+  const pointsToNextStar =
+    nextStarScore !== null ? Math.max(0, nextStarScore - totalScore) : 0;
+
+  const speedEval = evaluateSpeedAndStars(elapsedSec, thresholds);
+
+  return {
+    wordScore,
+    speedBonus,
+    hintBonus,
+    streakBonus,
+    bonusWordScore,
+    goldenWordScore,
+    totalScore,
+    stars,
+    nextStarScore,
+    pointsToNextStar,
+    starThresholds,
+    speedTier: speedEval.tier,
+    speedLabel: speedEval.label,
+    speedBonusCoins: speedEval.speedBonusCoins,
+  };
 }
 
 export function formatDuration(totalSec: number): string {

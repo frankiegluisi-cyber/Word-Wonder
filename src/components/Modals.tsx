@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   ArrowRight,
   Award,
@@ -13,10 +13,12 @@ import {
   Share2,
   Sparkles,
   Star,
+  Trophy,
   Unlock,
   Volume2,
   X,
 } from 'lucide-react';
+import { playStarPop, playThreeStarTriumph } from '../game/audio';
 import { formatShareCode, parseShareCode } from '../game/daily';
 import { formatDuration } from '../game/difficulty';
 import { getLevelById } from '../game/levels';
@@ -24,7 +26,7 @@ import { SHOP_ITEMS, STICKERS } from '../game/shop';
 import { GameSettings, SaveStateV2 } from '../game/types';
 import { StageCompletionPayload } from './WordBoardScreen';
 
-function ModalFrame({
+export function ModalFrame({
   title,
   subtitle,
   onClose,
@@ -37,31 +39,99 @@ function ModalFrame({
   children: React.ReactNode;
   maxWidth?: string;
 }) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const titleId = useId();
+  const maxWidthPx =
+    maxWidth === 'max-w-sm'
+      ? '24rem'
+      : maxWidth === 'max-w-md'
+      ? '28rem'
+      : maxWidth === 'max-w-2xl'
+      ? '42rem'
+      : '32rem';
+
   useEffect(() => {
-    if (!onClose) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (!dialog.open) {
+      try {
+        dialog.showModal();
+      } catch {
+        // Ignore if already open
+      }
+    }
+
+    const handleCancel = (e: Event) => {
+      if (!onClose) {
         e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      onClose();
+    };
+
+    const handleClose = () => {
+      dialog.returnValue = '';
+    };
+
+    // Progressive fallback for browsers lacking <dialog closedby="any">
+    let pressedOutside = false;
+    const isOutside = (e: PointerEvent) => {
+      const r = dialog.getBoundingClientRect();
+      return (
+        e.clientX < r.left ||
+        e.clientX > r.right ||
+        e.clientY < r.top ||
+        e.clientY > r.bottom
+      );
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (!onClose) return;
+      pressedOutside = isOutside(e);
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (!onClose) return;
+      if (pressedOutside && isOutside(e)) {
         onClose();
       }
+      pressedOutside = false;
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+
+    dialog.addEventListener('cancel', handleCancel);
+    dialog.addEventListener('close', handleClose);
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      dialog.addEventListener('pointerdown', onPointerDown);
+      dialog.addEventListener('pointerup', onPointerUp);
+    }
+
+    return () => {
+      dialog.removeEventListener('cancel', handleCancel);
+      dialog.removeEventListener('close', handleClose);
+      dialog.removeEventListener('pointerdown', onPointerDown);
+      dialog.removeEventListener('pointerup', onPointerUp);
+      if (dialog.open) {
+        dialog.close();
+      }
+    };
   }, [onClose]);
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#181426]/55 p-4"
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      {...({ closedby: onClose ? 'any' : 'none' } as Record<string, string>)}
+      style={{ '--dialog-max-w': maxWidthPx } as React.CSSProperties}
+      className="ww-dialog"
     >
-      <div
-        className={`relative w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-3xl border border-[#dfd7c8] bg-[#fffdf8] p-5 sm:p-6 text-[#1e1a2e] shadow-2xl`}
-      >
+      <div className="relative w-full max-h-[88dvh] overflow-y-auto rounded-3xl border border-[#dfd7c8] bg-[#fffdf8] p-5 sm:p-6 text-[#1e1a2e] shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="font-display text-2xl font-bold leading-tight">{title}</h2>
+            <h1 id={titleId} className="font-display text-2xl font-bold leading-tight">
+              {title}
+            </h1>
             {subtitle && <p className="mt-1 text-sm text-[#615a52]">{subtitle}</p>}
           </div>
           {onClose && (
@@ -77,7 +147,7 @@ function ModalFrame({
         </div>
         <div className="mt-4">{children}</div>
       </div>
-    </div>
+    </dialog>
   );
 }
 
@@ -315,15 +385,21 @@ export function SeedShareModal({
 export function VictoryModal({
   result,
   newlyUnlockedStickers,
+  soundEnabled,
+  reducedMotion,
   onNextStage,
   onReplayFresh,
   onBackToMap,
+  onOpenLeaderboard,
 }: {
   result: StageCompletionPayload;
   newlyUnlockedStickers: string[];
+  soundEnabled: boolean;
+  reducedMotion: boolean;
   onNextStage: () => void;
   onReplayFresh: () => void;
   onBackToMap: () => void;
+  onOpenLeaderboard: () => void;
 }) {
   const level = getLevelById(result.levelId);
   const hasNext = result.levelId < 20;
@@ -331,6 +407,28 @@ export function VictoryModal({
   const [copiedCode, setCopiedCode] = useState(false);
 
   const shareCode = formatShareCode(result.levelId, result.seed);
+  const sb = result.scoreBreakdown;
+
+  // Staggered star-pop audio reveal
+  useEffect(() => {
+    if (!soundEnabled) return;
+    const timers: number[] = [];
+    for (let s = 1 as 1 | 2 | 3; s <= result.stars; s = (s + 1) as 1 | 2 | 3) {
+      const starIdx = s;
+      const delay = reducedMotion ? (starIdx - 1) * 40 : 110 + (starIdx - 1) * 165;
+      timers.push(window.setTimeout(() => playStarPop(starIdx, soundEnabled), delay));
+      if (starIdx === 3) break;
+    }
+    if (result.stars === 3) {
+      timers.push(
+        window.setTimeout(
+          () => playThreeStarTriumph(soundEnabled),
+          reducedMotion ? 160 : 540
+        )
+      );
+    }
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [result.stars, soundEnabled, reducedMotion]);
 
   const medalStyles: Record<
     StageCompletionPayload['speedTier'],
@@ -347,7 +445,9 @@ export function VictoryModal({
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(
-          `Word Wonder ${shareCode} · ${result.speedLabel} (${formatDuration(result.elapsedSec)})`
+          `Word Wonder ${shareCode} · ${sb.totalScore} pts (${result.stars}★ · ${formatDuration(
+            result.elapsedSec
+          )})`
         );
       }
       setCopiedCode(true);
@@ -358,6 +458,15 @@ export function VictoryModal({
     }
   };
 
+  const starAnimClasses = ['animate-star-pop-1', 'animate-star-pop-2', 'animate-star-pop-3'];
+  const barPercent = Math.min(
+    100,
+    Math.round((sb.totalScore / sb.starThresholds.threeStar) * 100)
+  );
+  const twoStarMarkerPct = Math.round(
+    (sb.starThresholds.twoStar / sb.starThresholds.threeStar) * 100
+  );
+
   return (
     <ModalFrame
       title={`Stage ${level.id} Complete!`}
@@ -366,98 +475,148 @@ export function VictoryModal({
     >
       {/* Stars + Animated Medal Stamp */}
       <div className="flex items-center justify-between gap-3 py-1">
-        <div className="flex items-center gap-1.5">
-          {[1, 2, 3].map((idx) => (
-            <Star
-              key={idx}
-              className={`h-9 w-9 ${
-                idx <= result.stars
-                  ? 'fill-[#f59e0b] text-[#d97706]'
-                  : 'fill-transparent text-[#d4ccc0]'
-              }`}
-              aria-hidden="true"
-            />
-          ))}
+        <div className="flex items-center gap-1.5" data-testid="victory-stars-row">
+          {[1, 2, 3].map((idx) => {
+            const earned = idx <= result.stars;
+            return (
+              <Star
+                key={idx}
+                className={`h-10 w-10 ${
+                  earned
+                    ? `${starAnimClasses[idx - 1]} fill-[#f59e0b] text-[#b45309] drop-shadow-[0_2px_4px_rgba(217,119,6,0.35)]`
+                    : 'fill-[#f0ebe1] text-[#d4ccc0]'
+                }`}
+                aria-hidden="true"
+              />
+            );
+          })}
         </div>
 
-        <div
-          data-testid="victory-medal-stamp"
-          className="animate-medal-stamp inline-flex items-center gap-1.5 rounded-2xl border-2 px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wider shadow-xs"
-          style={{
-            backgroundColor: medal.bg,
-            borderColor: medal.border,
-            color: medal.text,
-          }}
-        >
-          <Award className="h-4 w-4" aria-hidden="true" />
-          <span>{result.speedLabel} Medal</span>
+        <div className="flex flex-col items-end gap-1">
+          <div
+            data-testid="victory-medal-stamp"
+            className="animate-medal-stamp inline-flex items-center gap-1.5 rounded-2xl border-2 px-3 py-1 text-xs font-extrabold uppercase tracking-wider shadow-xs"
+            style={{
+              backgroundColor: medal.bg,
+              borderColor: medal.border,
+              color: medal.text,
+            }}
+          >
+            <Award className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{result.speedLabel}</span>
+          </div>
+          {result.stageRank && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#fef3c7] px-2 py-0.5 text-[10px] font-extrabold text-[#92400e] tabular-nums">
+              <Trophy className="h-3 w-3 text-[#d97706]" aria-hidden="true" />
+              <span>
+                Stage Rank #{result.stageRank}
+                {result.isNewBestScore ? ' · New Best!' : ''}
+              </span>
+            </span>
+          )}
         </div>
       </div>
 
-      {/* Mastery Metrics */}
-      <div className="mt-3.5 grid grid-cols-3 gap-2 text-center tabular-nums">
-        <div className="rounded-2xl bg-[#f7f3ea] p-2.5">
-          <div className="text-[10px] font-bold uppercase tracking-wide text-[#6b645c]">Time</div>
-          <div className="mt-0.5 font-mono-num text-base font-bold">
-            {formatDuration(result.elapsedSec)}
+      {/* Headline Score + Threshold Progress Bar */}
+      <div className="mt-3 rounded-2xl border border-[#ebe4d6] bg-[#faf6ed] p-3.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <div>
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#746b60]">
+              Final Score
+            </div>
+            <div
+              data-testid="victory-total-score"
+              className="font-mono-num text-2xl font-extrabold text-[#1e1a2e] tabular-nums"
+            >
+              {sb.totalScore.toLocaleString()} <span className="text-xs font-bold">pts</span>
+            </div>
+          </div>
+          <div className="text-right text-[11px] font-bold tabular-nums text-[#645d54]">
+            <div>2★ {sb.starThresholds.twoStar}</div>
+            <div className="text-[#b45309]">3★ {sb.starThresholds.threeStar}</div>
           </div>
         </div>
-        <div className="rounded-2xl bg-[#f7f3ea] p-2.5">
-          <div className="text-[10px] font-bold uppercase tracking-wide text-[#6b645c]">
-            Best Combo
-          </div>
-          <div className="mt-0.5 font-mono-num text-base font-bold">x{result.maxCombo}</div>
+
+        {/* Visual Threshold Bar */}
+        <div className="relative mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-[#e6dfd2]">
+          <div
+            className="h-full rounded-full transition-all duration-500"
+            style={{
+              width: `${barPercent}%`,
+              background:
+                result.stars === 3
+                  ? 'linear-gradient(90deg, #f59e0b 0%, #eab308 100%)'
+                  : result.stars === 2
+                  ? '#0284c7'
+                  : '#16a34a',
+            }}
+          />
+          <span
+            aria-hidden="true"
+            className="absolute top-0 bottom-0 w-0.5 bg-white/90"
+            style={{ left: `${twoStarMarkerPct}%` }}
+            title={`2★ threshold: ${sb.starThresholds.twoStar}`}
+          />
         </div>
-        <div className="rounded-2xl bg-[#fef6e4] p-2.5">
-          <div className="text-[10px] font-bold uppercase tracking-wide text-[#92580a]">
-            Coins Won
-          </div>
-          <div className="mt-0.5 font-mono-num text-base font-bold text-[#b45309]">
-            +{result.totalCoins}
-          </div>
-        </div>
+
+        {/* Exact 3-Star Coaching Callout */}
+        <p className="mt-2 text-xs font-semibold leading-snug text-[#4d463e]">
+          {result.stars === 3 ? (
+            <span className="text-[#15803d]">
+              ★ Three-Star Mastery! You cleared the {sb.starThresholds.threeStar}-pt 3★ mark.
+            </span>
+          ) : (
+            <span>
+              Need{' '}
+              <strong className="font-mono-num text-[#b45309]">
+                +{sb.pointsToNextStar} pts
+              </strong>{' '}
+              for {result.stars + 1}★ — finish faster (≤
+              {formatDuration(level.difficulty.speedThresholds.lightningSec)} for +500–600), keep 0
+              hints (+300), or chain combos!
+            </span>
+          )}
+        </p>
       </div>
 
-      {/* Itemized Coin Breakdown */}
-      <div className="mt-3.5 space-y-1 rounded-2xl border border-[#ebe4d6] bg-white p-3 text-xs font-semibold text-[#5a534b] tabular-nums">
+      {/* Exact Score Breakdown */}
+      <div className="mt-3 space-y-1 rounded-2xl border border-[#ebe4d6] bg-white p-3 text-xs font-semibold text-[#5a534b] tabular-nums">
         <div className="flex justify-between">
-          <span>Stage Clear Reward</span>
-          <span>+{result.baseCoins}</span>
+          <span>Word Mastery ({result.wordsCount} × 100)</span>
+          <span className="font-mono-num">+{sb.wordScore}</span>
         </div>
         <div className="flex justify-between">
-          <span>Speed Tier ({result.speedLabel})</span>
-          <span>+{result.speedCoins}</span>
+          <span>Speed Bonus ({formatDuration(result.elapsedSec)})</span>
+          <span className="font-mono-num">+{sb.speedBonus}</span>
         </div>
-        {result.comboBonusCoins > 0 && (
+        <div className="flex justify-between">
+          <span>
+            Clean-Play ({result.hintsUsed === 0 ? '0 hints!' : `${result.hintsUsed} hint`})
+          </span>
+          <span className="font-mono-num">+{sb.hintBonus}</span>
+        </div>
+        {sb.streakBonus > 0 && (
           <div className="flex justify-between text-[#7c3aed]">
-            <span>Speed Combo Streak (x{result.maxCombo})</span>
-            <span>+{result.comboBonusCoins}</span>
+            <span>Combo Streak (max x{result.maxCombo})</span>
+            <span className="font-mono-num">+{sb.streakBonus}</span>
           </div>
         )}
-        {result.secretGoldenWord && (
+        {sb.bonusWordScore > 0 && (
+          <div className="flex justify-between">
+            <span>Bonus Words ({result.bonusWords.length} × 75)</span>
+            <span className="font-mono-num">+{sb.bonusWordScore}</span>
+          </div>
+        )}
+        {sb.goldenWordScore > 0 && (
           <div className="flex justify-between text-[#b45309]">
             <span>Secret Golden Word ({result.secretGoldenWord})</span>
-            <span>+25</span>
+            <span className="font-mono-num">+{sb.goldenWordScore}</span>
           </div>
         )}
-        {result.bonusWords.length > 0 && (
-          <div className="flex justify-between">
-            <span>Extra Bonus Words ({result.bonusWords.length})</span>
-            <span>+{result.bonusWords.length * 5}</span>
-          </div>
-        )}
-        {result.dailyBonusCoins > 0 && (
-          <div className="flex justify-between text-[#0f766e]">
-            <span>Daily Challenge Reward</span>
-            <span>+{result.dailyBonusCoins}</span>
-          </div>
-        )}
-        {result.firstClearCoins > 0 && (
-          <div className="flex justify-between text-[#15803d]">
-            <span>First-Time Discovery Bonus</span>
-            <span>+{result.firstClearCoins}</span>
-          </div>
-        )}
+        <div className="mt-1 flex justify-between border-t border-[#f0eae0] pt-1.5 font-extrabold text-[#1e1a2e]">
+          <span>Coins Earned This Run</span>
+          <span className="font-mono-num text-[#b45309]">+{result.totalCoins} coins</span>
+        </div>
       </div>
 
       {/* Newly Unlocked Milestone Sticker */}
@@ -491,11 +650,20 @@ export function VictoryModal({
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-4 gap-1.5">
+          <button
+            type="button"
+            data-testid="victory-leaderboard-btn"
+            onClick={onOpenLeaderboard}
+            className="inline-flex items-center justify-center gap-1 rounded-2xl bg-[#fef3c7] px-2 py-2.5 text-xs font-bold text-[#92400e] hover:bg-[#fde68a] cursor-pointer"
+          >
+            <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Ranks</span>
+          </button>
           <button
             type="button"
             onClick={handleCopyWinCode}
-            className="inline-flex items-center justify-center gap-1 rounded-2xl bg-[#f3eee3] px-3 py-2.5 text-xs font-bold text-[#27203d] hover:bg-[#e8e0d0] cursor-pointer"
+            className="inline-flex items-center justify-center gap-1 rounded-2xl bg-[#f3eee3] px-2 py-2.5 text-xs font-bold text-[#27203d] hover:bg-[#e8e0d0] cursor-pointer"
           >
             <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{copiedCode ? 'Copied!' : 'Share'}</span>
@@ -503,7 +671,7 @@ export function VictoryModal({
           <button
             type="button"
             onClick={onReplayFresh}
-            className="inline-flex items-center justify-center gap-1 rounded-2xl bg-[#f3eee3] px-3 py-2.5 text-xs font-bold text-[#27203d] hover:bg-[#e8e0d0] cursor-pointer"
+            className="inline-flex items-center justify-center gap-1 rounded-2xl bg-[#f3eee3] px-2 py-2.5 text-xs font-bold text-[#27203d] hover:bg-[#e8e0d0] cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Shuffle</span>
@@ -511,7 +679,7 @@ export function VictoryModal({
           <button
             type="button"
             onClick={onBackToMap}
-            className="inline-flex items-center justify-center gap-1 rounded-2xl border border-[#ded6c6] bg-white px-3 py-2.5 text-xs font-bold text-[#3f384f] hover:bg-[#f7f4ec] cursor-pointer"
+            className="inline-flex items-center justify-center gap-1 rounded-2xl border border-[#ded6c6] bg-white px-2 py-2.5 text-xs font-bold text-[#3f384f] hover:bg-[#f7f4ec] cursor-pointer"
           >
             <Map className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Map</span>

@@ -17,7 +17,7 @@
   }
 
   body {
-    background-color: #f8f6f0;
+    background-color: #f7f4ec;
     color: #1f2430;
     margin: 0;
     overflow-x: hidden;
@@ -59,15 +59,100 @@
   line-height: 1;
 }
 
-/* Tactile rounded storybook puzzle book surface */
+/* Elevated storybook parchment & glass surfaces */
 .ww-storybook-frame {
   box-shadow:
-    0 10px 26px -10px rgba(34, 28, 48, 0.14),
-    0 2px 6px rgba(34, 28, 48, 0.06),
-    inset 0 -3px 0 rgba(34, 28, 48, 0.06);
+    0 14px 34px -12px rgba(34, 28, 48, 0.18),
+    0 4px 10px -2px rgba(34, 28, 48, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -4px 0 rgba(34, 28, 48, 0.06);
+}
+
+.ww-glass-panel {
+  background: rgba(255, 253, 248, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow:
+    0 8px 24px -10px rgba(30, 26, 46, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.ww-parchment-card {
+  box-shadow:
+    0 6px 18px -8px rgba(30, 26, 46, 0.11),
+    0 1px 3px rgba(30, 26, 46, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.ww-gold-mastery-card {
+  box-shadow:
+    0 10px 26px -10px rgba(217, 138, 22, 0.28),
+    0 2px 6px rgba(217, 138, 22, 0.12),
+    inset 0 1px 0 rgba(255, 253, 240, 0.95);
+}
+
+/* Tactile letter cell micro-depth */
+.ww-tile-cell {
+  border-radius: 8px;
+  transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), background-color 110ms ease;
+}
+
+/* Native top-layer modal dialog styling (Modern Web Guidance) */
+dialog.ww-dialog {
+  margin: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  width: 100%;
+  max-width: min(calc(100dvw - 1.5rem), var(--dialog-max-w, 32rem));
+  max-height: 90dvh;
+  overflow: visible;
+  color: #1e1a2e;
+}
+
+dialog.ww-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.ww-dialog::backdrop {
+  background: rgba(24, 20, 38, 0.54);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.ww-dialog[open] {
+    animation: dialogReveal 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  dialog.ww-dialog[open]::backdrop {
+    animation: backdropFade 180ms ease-out;
+  }
 }
 
 /* GPU-only compositor keyframes (transform & opacity ONLY) */
+@keyframes dialogReveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes backdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @keyframes hintBeacon {
   0%,
   100% {
@@ -145,6 +230,53 @@
   }
 }
 
+@keyframes starPopIn {
+  0% {
+    transform: scale(0.25) rotate(-18deg);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.22) rotate(5deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+@keyframes comboPulse {
+  0% {
+    transform: scale(0.82);
+  }
+  55% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes chestReadyPulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.04);
+  }
+}
+
 @keyframes phoneticPulse {
   0%,
   100% {
@@ -170,52 +302,75 @@
   }
 }
 
-.animate-hint-beacon {
-  animation: hintBeacon 1.45s ease-in-out infinite;
-}
-
-.animate-pop-found {
-  animation: popFound 0.34s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.animate-wrong-swipe {
-  animation: wrongSwipeShake 150ms cubic-bezier(0.36, 0.07, 0.19, 0.97) forwards;
-}
-
-.animate-clear-cascade {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: clearCascadePulse 420ms ease-in-out forwards;
-}
-
-.animate-medal-stamp {
-  animation: medalStamp 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-phonetic-pulse {
-  animation: phoneticPulse 420ms ease-out;
-}
-
-.animate-flying-orb {
-  animation: flyingOrb 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.reduced-motion *,
-.reduced-motion *::before,
-.reduced-motion *::after {
-  animation-duration: 0.001ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.001ms !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-hint-beacon,
-  .animate-pop-found,
-  .animate-wrong-swipe,
-  .animate-clear-cascade,
-  .animate-medal-stamp,
-  .animate-phonetic-pulse,
-  .animate-flying-orb {
-    animation: none !important;
+@media (prefers-reduced-motion: no-preference) {
+  .animate-hint-beacon {
+    animation: hintBeacon 1.45s ease-in-out infinite;
   }
+
+  .animate-pop-found {
+    animation: popFound 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .animate-wrong-swipe {
+    animation: wrongSwipeShake 150ms cubic-bezier(0.36, 0.07, 0.19, 0.97) forwards;
+  }
+
+  .animate-clear-cascade {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: clearCascadePulse 420ms ease-in-out forwards;
+  }
+
+  .animate-medal-stamp {
+    animation: medalStamp 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .animate-star-pop-1 {
+    animation: starPopIn 420ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
+  }
+
+  .animate-star-pop-2 {
+    animation: starPopIn 420ms cubic-bezier(0.16, 1, 0.3, 1) 240ms both;
+  }
+
+  .animate-star-pop-3 {
+    animation: starPopIn 460ms cubic-bezier(0.16, 1, 0.3, 1) 410ms both;
+  }
+
+  .animate-float-slow {
+    animation: floatSlow 3.8s ease-in-out infinite;
+  }
+
+  .animate-combo-pulse {
+    animation: comboPulse 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .animate-chest-ready {
+    animation: chestReadyPulse 1.8s ease-in-out infinite;
+  }
+
+  .animate-phonetic-pulse {
+    animation: phoneticPulse 420ms ease-out;
+  }
+
+  .animate-flying-orb {
+    animation: flyingOrb 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+}
+
+.reduced-motion .animate-hint-beacon,
+.reduced-motion .animate-pop-found,
+.reduced-motion .animate-wrong-swipe,
+.reduced-motion .animate-clear-cascade,
+.reduced-motion .animate-medal-stamp,
+.reduced-motion .animate-star-pop-1,
+.reduced-motion .animate-star-pop-2,
+.reduced-motion .animate-star-pop-3,
+.reduced-motion .animate-float-slow,
+.reduced-motion .animate-combo-pulse,
+.reduced-motion .animate-chest-ready,
+.reduced-motion .animate-phonetic-pulse,
+.reduced-motion .animate-flying-orb {
+  animation: none !important;
+  opacity: 1 !important;
 }

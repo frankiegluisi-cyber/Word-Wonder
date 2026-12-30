@@ -151,6 +151,40 @@ export function playUiTap(enabled: boolean): void {
   playMarimbaNote(440, 0.08, 0.04);
 }
 
+/** Crystalline ascending bell note for staggered 1–3 star reveal */
+export function playStarPop(starIndex: 1 | 2 | 3, enabled: boolean): void {
+  if (!enabled) return;
+  const baseHz = starIndex === 1 ? 783.99 : starIndex === 2 ? 987.77 : 1318.51;
+  playMarimbaNote(baseHz, 0.28, 0.075, 0);
+  playMarimbaNote(baseHz * 1.5, 0.24, 0.04, 0.035);
+}
+
+/** Rich harmonic triumph chord for 3-star perfection */
+export function playThreeStarTriumph(enabled: boolean): void {
+  if (!enabled) return;
+  const chord = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98];
+  chord.forEach((hz, i) => {
+    playMarimbaNote(hz, 0.44, 0.072, i * 0.055);
+  });
+}
+
+/** Bright shimmering overtone when hitting x3 or x4 combo streaks */
+export function playComboMilestone(combo: number, enabled: boolean): void {
+  if (!enabled || combo < 3) return;
+  const lift = combo >= 4 ? 1.12 : 1;
+  playMarimbaNote(880 * lift, 0.22, 0.055, 0);
+  playMarimbaNote(1318.51 * lift, 0.28, 0.06, 0.05);
+}
+
+/** Warm golden treasure arpeggio when opening a Star Milestone Chest */
+export function playMilestoneChestOpen(enabled: boolean): void {
+  if (!enabled) return;
+  const notes = [587.33, 739.99, 880.0, 1174.66, 1479.98];
+  notes.forEach((hz, i) => {
+    playMarimbaNote(hz, 0.36, 0.076, i * 0.065);
+  });
+}
+
 /**
  * Kid-friendly soft spoken word reader via Web Speech API (cleanly guarded).
  */

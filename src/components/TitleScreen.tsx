@@ -1,25 +1,48 @@
-import { useEffect, useState } from 'react';
-import { Compass, Play, Sparkles } from 'lucide-react';
-import { getCompletedCount, getTotalStars } from '../game/storage';
+import { useEffect, useMemo, useState } from 'react';
+import { Compass, Play, Sparkles, Star, Trophy } from 'lucide-react';
+import { getGlobalLeaderboard } from '../game/leaderboard';
+import { getCompletedCount, getTotalScore, getTotalStars } from '../game/storage';
 import { SaveStateV2 } from '../game/types';
+import { ParticleCanvas } from './ParticleCanvas';
 
 interface TitleScreenProps {
   save: SaveStateV2;
   onEnterMap: () => void;
   onQuickPlayNext: () => void;
+  onOpenLeaderboard: () => void;
+  isModalOpen?: boolean;
 }
 
 const TITLE_ART_SRC = '/src/assets/images/word_wonder_title_bg_1798126624464.jpg';
 
-export function TitleScreen({ save, onEnterMap, onQuickPlayNext }: TitleScreenProps) {
+export function TitleScreen({
+  save,
+  onEnterMap,
+  onQuickPlayNext,
+  onOpenLeaderboard,
+  isModalOpen = false,
+}: TitleScreenProps) {
   const [imgFailed, setImgFailed] = useState(false);
 
   const completed = getCompletedCount(save);
   const totalStars = getTotalStars(save);
+  const totalScore = getTotalScore(save);
   const nextStageId = Math.min(20, Math.max(1, save.unlockedUpTo));
+  const globalBoard = useMemo(() => getGlobalLeaderboard(save), [save]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isModalOpen) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'BUTTON' ||
+          target.closest('dialog'))
+      ) {
+        return;
+      }
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         onEnterMap();
@@ -27,10 +50,10 @@ export function TitleScreen({ save, onEnterMap, onQuickPlayNext }: TitleScreenPr
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onEnterMap]);
+  }, [onEnterMap, isModalOpen]);
 
   return (
-    <main className="relative min-h-screen w-full overflow-hidden bg-[#ece6f2] text-[#221f33] select-none flex flex-col justify-between">
+    <main className="relative min-h-[100dvh] w-full overflow-hidden bg-[#ece6f2] text-[#221f33] select-none flex flex-col justify-between">
       {/* Illustrated Storybook Key-Art Backdrop */}
       <div className="absolute inset-0 z-0">
         {!imgFailed ? (
@@ -56,73 +79,116 @@ export function TitleScreen({ save, onEnterMap, onQuickPlayNext }: TitleScreenPr
           className="absolute inset-0"
           style={{
             background:
-              'linear-gradient(108deg, rgba(248,244,252,0.88) 0%, rgba(248,244,252,0.72) 38%, rgba(248,244,252,0.12) 70%, rgba(28,36,28,0.22) 100%)',
+              'linear-gradient(108deg, rgba(250,247,253,0.92) 0%, rgba(250,247,253,0.78) 40%, rgba(250,247,253,0.16) 72%, rgba(28,36,28,0.24) 100%)',
           }}
+        />
+        {/* Ambient drifting sunlit motes */}
+        <ParticleCanvas
+          reducedMotion={save.settings.reducedMotion}
+          ambientMode
+          ambientColors={['#F59E0B', '#FDE68A', '#FFFDF7', '#C4B5FD']}
         />
       </div>
 
       {/* Main Title Composition anchored in upper-left calm negative space */}
-      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center px-6 py-12 sm:px-12 lg:px-16">
+      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center px-5 py-10 sm:px-12 lg:px-16">
         <div className="max-w-xl">
           {/* Bespoke inline SVG Title Crest & Lockup */}
-          <div className="mb-5 inline-flex items-center gap-3">
-            <svg
-              width="52"
-              height="52"
-              viewBox="0 0 56 56"
-              fill="none"
-              aria-hidden="true"
-              className="shrink-0 drop-shadow-sm"
-            >
-              <circle cx="28" cy="28" r="26" fill="#FFFDF7" stroke="#D98A16" strokeWidth="2.5" />
-              <circle cx="28" cy="28" r="21" stroke="#E9D6A9" strokeWidth="1.2" strokeDasharray="3 3" />
-              <path
-                d="M15 20L20.5 36L28 24L35.5 36L41 20"
-                stroke="#2B2440"
-                strokeWidth="3.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M28 10L29.6 14.4L34 16L29.6 17.6L28 22L26.4 17.6L22 16L26.4 14.4L28 10Z"
-                fill="#F59E0B"
-              />
-            </svg>
-            <div className="text-sm font-semibold tracking-wide text-[#5a4e6e]">
-              20 Whimsical Word Realms
+          <div className="mb-5 inline-flex items-center gap-3.5">
+            <div className="animate-float-slow">
+              <svg
+                width="54"
+                height="54"
+                viewBox="0 0 56 56"
+                fill="none"
+                aria-hidden="true"
+                className="shrink-0 drop-shadow-md"
+              >
+                <circle cx="28" cy="28" r="26" fill="#FFFDF7" stroke="#D98A16" strokeWidth="2.5" />
+                <circle
+                  cx="28"
+                  cy="28"
+                  r="21"
+                  stroke="#E9D6A9"
+                  strokeWidth="1.2"
+                  strokeDasharray="3 3"
+                />
+                <path
+                  d="M15 20L20.5 36L28 24L35.5 36L41 20"
+                  stroke="#2B2440"
+                  strokeWidth="3.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M28 10L29.6 14.4L34 16L29.6 17.6L28 22L26.4 17.6L22 16L26.4 14.4L28 10Z"
+                  fill="#F59E0B"
+                />
+              </svg>
+            </div>
+            <div>
+              <div className="text-xs font-extrabold uppercase tracking-wider text-[#8a5a10]">
+                20 Handcrafted Realms
+              </div>
+              <div className="text-xs font-medium text-[#5a4e6e]">
+                3-Star Mastery · Daily Seeds · Global Ranks
+              </div>
             </div>
           </div>
 
           <h1
-            className="font-display text-5xl font-bold tracking-tight text-[#1e1a2e] sm:text-6xl lg:text-7xl leading-[1.03]"
+            className="font-display text-5xl font-bold tracking-tight text-[#1e1a2e] sm:text-6xl lg:text-7xl leading-[1.02]"
             style={{ textWrap: 'balance' }}
           >
             Word Wonder
           </h1>
 
-          <p className="mt-4 max-w-md text-base leading-relaxed text-[#3b344d] sm:text-lg">
-            Trace glowing word trails across twenty handcrafted storybook stages, uncover whispered
-            clues, collect bonus coins, and fill your sticker book.
+          <p className="mt-4 max-w-md text-base leading-relaxed text-[#38314b] sm:text-lg">
+            Trace glowing word trails across twenty storybook stages, chase 3-star speed &amp;
+            clean-play perfection, and climb the leaderboard.
           </p>
 
-          {/* Compact progress readout if returning player */}
-          {completed > 0 && (
-            <div className="mt-5 flex flex-wrap items-center gap-4 text-sm font-medium text-[#3b344d]">
-              <span className="tabular-nums">{completed} / 20 stages cleared</span>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{totalStars} / 60 stars</span>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{save.coins} coins</span>
-            </div>
-          )}
+          {/* Elevated Glass-Parchment Explorer Card */}
+          <div className="ww-glass-panel mt-5 inline-flex flex-wrap items-center gap-3 rounded-2xl border border-[#dfd7c8] px-4 py-2.5 text-xs font-bold text-[#2b2440] sm:gap-4 sm:text-sm">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="text-base" aria-hidden="true">
+                {save.playerProfile.avatarEmoji}
+              </span>
+              <span className="max-w-[130px] truncate">{save.playerProfile.displayName}</span>
+            </span>
+            <span aria-hidden="true" className="text-[#c5bcb0]">
+              ·
+            </span>
+            <span className="inline-flex items-center gap-1 tabular-nums">
+              <Star className="h-4 w-4 fill-[#f59e0b] text-[#d97706]" aria-hidden="true" />
+              <span>{totalStars} / 60</span>
+            </span>
+            <span aria-hidden="true" className="text-[#c5bcb0]">
+              ·
+            </span>
+            <span className="font-mono-num tabular-nums text-[#5b46d6]">
+              {totalScore.toLocaleString()} pts
+            </span>
+            {globalBoard.playerRank && (
+              <>
+                <span aria-hidden="true" className="text-[#c5bcb0]">
+                  ·
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-lg bg-[#fef3c7] px-2 py-0.5 text-xs font-extrabold text-[#92400e] tabular-nums">
+                  <Trophy className="h-3 w-3 text-[#d97706]" aria-hidden="true" />
+                  <span>Rank #{globalBoard.playerRank}</span>
+                </span>
+              </>
+            )}
+          </div>
 
-          {/* Primary & Secondary CTAs (<= 2 actions) */}
-          <div className="mt-8 flex flex-wrap items-center gap-3.5">
+          {/* Primary & Secondary CTAs */}
+          <div className="mt-7 flex flex-wrap items-center gap-3">
             <button
               type="button"
               data-start="true"
               onClick={onEnterMap}
-              className="inline-flex items-center gap-2.5 rounded-2xl bg-[#27203d] px-7 py-4 text-base font-bold text-[#fffdf7] shadow-lg shadow-[#27203d]/20 transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#352c52] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d98a16] active:translate-y-0 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2.5 rounded-2xl bg-[#27203d] px-7 py-4 text-base font-bold text-[#fffdf7] shadow-lg shadow-[#27203d]/25 transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#352c52] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d98a16] active:translate-y-0 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Compass className="h-5 w-5 text-[#f6c453]" aria-hidden="true" />
               <span>Explore 20 Stages</span>
@@ -131,17 +197,27 @@ export function TitleScreen({ save, onEnterMap, onQuickPlayNext }: TitleScreenPr
             <button
               type="button"
               onClick={onQuickPlayNext}
-              className="inline-flex items-center gap-2 rounded-2xl bg-[#fffdf7]/95 px-6 py-4 text-base font-bold text-[#27203d] shadow-sm ring-1 ring-[#27203d]/15 transition-transform duration-150 hover:-translate-y-0.5 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#27203d] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-2xl bg-[#fffdf7]/95 px-6 py-4 text-base font-bold text-[#27203d] shadow-sm ring-1 ring-[#27203d]/15 transition-all duration-150 hover:-translate-y-0.5 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#27203d] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Play className="h-4 w-4 fill-current text-[#d98a16]" aria-hidden="true" />
               <span>{completed > 0 ? `Play Stage ${nextStageId}` : 'Quick Play Stage 1'}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="title-leaderboard-btn"
+              onClick={onOpenLeaderboard}
+              className="inline-flex items-center gap-2 rounded-2xl bg-[#fffdf7]/88 px-4 py-4 text-sm font-bold text-[#27203d] shadow-sm ring-1 ring-[#d98a16]/35 transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#fffbeb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d98a16] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Trophy className="h-4 w-4 text-[#d98a16]" aria-hidden="true" />
+              <span>Leaderboard</span>
             </button>
           </div>
         </div>
       </div>
 
       {/* Bottom Safe Margin Control Hint */}
-      <footer className="relative z-10 mx-auto w-full max-w-7xl px-6 pb-5 sm:px-12 lg:px-16">
+      <footer className="relative z-10 mx-auto w-full max-w-7xl px-5 pb-5 sm:px-12 lg:px-16">
         <p
           className="inline-flex flex-wrap items-center gap-2 text-xs font-semibold text-[#fffdf7] sm:text-sm"
           style={{ textShadow: '0 1px 4px rgba(20, 26, 20, 0.72)' }}

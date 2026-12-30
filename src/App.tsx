@@ -4,6 +4,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { LeaderboardModal } from './components/LeaderboardModal';
 import {
   CoinShopModal,
   PauseModal,
@@ -15,18 +16,27 @@ import {
 import { StageMap } from './components/StageMap';
 import { TitleScreen } from './components/TitleScreen';
 import { StageCompletionPayload, WordBoardScreen } from './components/WordBoardScreen';
-import { playUiTap } from './game/audio';
+import { playMilestoneChestOpen, playUiTap } from './game/audio';
 import { getDailyChallenge } from './game/daily';
+import { getDailyLeaderboard, getLevelLeaderboard } from './game/leaderboard';
 import {
+  claimMilestoneChest,
   createDefaultSaveState,
   isLevelUnlocked,
   loadSaveState,
   persistSaveState,
   purchaseShopItem,
   recordLevelCompletion,
+  updatePlayerProfile,
   updateSettings,
 } from './game/storage';
-import { AppScreen, GameSettings, SaveStateV2 } from './game/types';
+import {
+  AppScreen,
+  GameSettings,
+  LeaderboardTab,
+  PlayerProfile,
+  SaveStateV2,
+} from './game/types';
 
 function readInitialQueryParams(): {
   autostart: boolean;
@@ -69,7 +79,13 @@ export default function App() {
   const [reshuffleNonce, setReshuffleNonce] = useState(0);
 
   // Utility modals
-  const [openModal, setOpenModal] = useState<'none' | 'shop' | 'stickers' | 'settings'>('none');
+  const [openModal, setOpenModal] = useState<
+    'none' | 'shop' | 'stickers' | 'settings' | 'leaderboard'
+  >('none');
+  const [leaderboardContext, setLeaderboardContext] = useState<{
+    tab: LeaderboardTab;
+    levelId: number;
+  }>({ tab: 'global', levelId: 1 });
   const [seedShareModal, setSeedShareModal] = useState<{
     levelId: number;
     seed: number;
@@ -98,6 +114,15 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('reduced-motion', save.settings.reducedMotion);
   }, [save.settings.reducedMotion]);
+
+  const handleOpenLeaderboard = useCallback(
+    (tab: LeaderboardTab = 'global', levelId = activeLevelId) => {
+      playUiTap(save.settings.soundEnabled);
+      setLeaderboardContext({ tab, levelId });
+      setOpenModal('leaderboard');
+    },
+    [activeLevelId, save.settings.soundEnabled]
+  );
 
   const handleEnterMap = useCallback(() => {
     playUiTap(save.settings.soundEnabled);
@@ -178,7 +203,7 @@ export default function App() {
   const handleCompleteStage = useCallback((payload: StageCompletionPayload) => {
     const dailyInfo = payload.isDailyChallenge ? getDailyChallenge() : null;
     setSave((prev) => {
-      const { nextState, newlyUnlockedStickers } = recordLevelCompletion(prev, {
+      const { nextState, newlyUnlockedStickers, isNewBestScore } = recordLevelCompletion(prev, {
         levelId: payload.levelId,
         elapsedSec: payload.elapsedSec,
         stars: payload.stars,
@@ -194,8 +219,24 @@ export default function App() {
           payload.dailyBonusCoins,
         foundSecretGolden: Boolean(payload.secretGoldenWord),
         dailyDateKey: dailyInfo ? dailyInfo.dateKey : null,
+        score: payload.scoreBreakdown.totalScore,
+        hintsUsed: payload.hintsUsed,
+        maxCombo: payload.maxCombo,
+        seed: payload.seed,
       });
-      setVictoryData({ result: payload, newlyUnlockedStickers });
+
+      const rankInfo = dailyInfo
+        ? getDailyLeaderboard(nextState, dailyInfo)
+        : getLevelLeaderboard(nextState, payload.levelId);
+
+      setVictoryData({
+        result: {
+          ...payload,
+          isNewBestScore,
+          stageRank: rankInfo.playerRank,
+        },
+        newlyUnlockedStickers,
+      });
       return nextState;
     });
   }, []);
@@ -214,6 +255,23 @@ export default function App() {
       setSave((prev) => ({ ...prev, pinnedStickerId: stickerId }));
     },
     [save.settings.soundEnabled]
+  );
+
+  const handleUpdatePlayerProfile = useCallback((patch: Partial<PlayerProfile>) => {
+    setSave((prev) => updatePlayerProfile(prev, patch));
+  }, []);
+
+  const handleClaimMilestoneChest = useCallback(
+    (chestId: string) => {
+      setSave((prev) => {
+        const res = claimMilestoneChest(prev, chestId);
+        if (res.ok) {
+          playMilestoneChestOpen(prev.settings.soundEnabled);
+        }
+        return res.nextState;
+      });
+    },
+    []
   );
 
   const handleChangeSetting = useCallback((patch: Partial<GameSettings>) => {
@@ -237,6 +295,8 @@ export default function App() {
           save={save}
           onEnterMap={handleEnterMap}
           onQuickPlayNext={handleQuickPlayNext}
+          onOpenLeaderboard={() => handleOpenLeaderboard('global')}
+          isModalOpen={openModal !== 'none'}
         />
       )}
 
@@ -257,6 +317,8 @@ export default function App() {
             playUiTap(save.settings.soundEnabled);
             setOpenModal('settings');
           }}
+          onOpenLeaderboard={handleOpenLeaderboard}
+          onClaimMilestoneChest={handleClaimMilestoneChest}
           onBackToTitle={() => {
             playUiTap(save.settings.soundEnabled);
             setScreen('title');
@@ -271,7 +333,12 @@ export default function App() {
           isDailyChallenge={isDailyRun}
           dailyAlreadyCompleted={save.dailyCompletedDate === dailyTodayKey}
           save={save}
-          isPaused={isPaused || victoryData !== null || seedShareModal !== null}
+          isPaused={
+            isPaused ||
+            victoryData !== null ||
+            seedShareModal !== null ||
+            openModal !== 'none'
+          }
           onPauseToggle={() => setIsPaused((p) => !p)}
           onToggleSound={() =>
             handleChangeSetting({ soundEnabled: !save.settings.soundEnabled })
@@ -318,10 +385,12 @@ export default function App() {
       )}
 
       {/* Stage Clear Victory Modal */}
-      {screen === 'playing' && victoryData && (
+      {screen === 'playing' && victoryData && openModal !== 'leaderboard' && (
         <VictoryModal
           result={victoryData.result}
           newlyUnlockedStickers={victoryData.newlyUnlockedStickers}
+          soundEnabled={save.settings.soundEnabled}
+          reducedMotion={save.settings.reducedMotion}
           onNextStage={() => handleSelectLevel(Math.min(20, victoryData.result.levelId + 1))}
           onReplayFresh={() => {
             setVictoryData(null);
@@ -330,6 +399,12 @@ export default function App() {
             setReshuffleNonce((n) => n + 1);
           }}
           onBackToMap={handleEnterMap}
+          onOpenLeaderboard={() =>
+            handleOpenLeaderboard(
+              victoryData.result.isDailyChallenge ? 'daily' : 'level',
+              victoryData.result.levelId
+            )
+          }
         />
       )}
 
@@ -355,6 +430,18 @@ export default function App() {
           settings={save.settings}
           onChangeSetting={handleChangeSetting}
           onResetSave={handleResetSave}
+          onClose={() => setOpenModal('none')}
+        />
+      )}
+
+      {openModal === 'leaderboard' && (
+        <LeaderboardModal
+          save={save}
+          initialTab={leaderboardContext.tab}
+          initialLevelId={leaderboardContext.levelId}
+          onUpdateProfile={handleUpdatePlayerProfile}
+          onPlayLevel={handleSelectLevel}
+          onPlayDaily={handlePlayDailyChallenge}
           onClose={() => setOpenModal('none')}
         />
       )}

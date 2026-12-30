@@ -5,20 +5,38 @@ import {
   Check,
   Clock,
   Coins,
+  Crown,
   Lock,
   Play,
   Settings,
   ShoppingBag,
   Sparkles,
   Star,
+  Trophy,
   Unlock,
 } from 'lucide-react';
 import { getDailyChallenge } from '../game/daily';
 import { formatDuration } from '../game/difficulty';
-import { getLevelById, LEVEL_CHAPTERS, LEVELS } from '../game/levels';
+import { getGlobalLeaderboard } from '../game/leaderboard';
+import {
+  getLevelById,
+  LEVEL_CHAPTERS,
+  LEVELS,
+  STAR_MILESTONE_CHESTS,
+} from '../game/levels';
 import { STICKERS } from '../game/shop';
-import { getCompletedCount, getTotalStars, isLevelUnlocked } from '../game/storage';
-import { DifficultyTier, LevelDefinition, SaveStateV2 } from '../game/types';
+import {
+  getCompletedCount,
+  getTotalScore,
+  getTotalStars,
+  isLevelUnlocked,
+} from '../game/storage';
+import {
+  DifficultyTier,
+  LeaderboardTab,
+  LevelDefinition,
+  SaveStateV2,
+} from '../game/types';
 
 interface StageMapProps {
   save: SaveStateV2;
@@ -27,6 +45,8 @@ interface StageMapProps {
   onOpenShop: () => void;
   onOpenStickers: () => void;
   onOpenSettings: () => void;
+  onOpenLeaderboard: (tab?: LeaderboardTab, levelId?: number) => void;
+  onClaimMilestoneChest: (chestId: string) => void;
   onBackToTitle: () => void;
 }
 
@@ -46,10 +66,10 @@ function StarRow({ stars }: { stars: 0 | 1 | 2 | 3 }) {
       {[1, 2, 3].map((idx) => (
         <Star
           key={idx}
-          className={`h-4 w-4 ${
+          className={`h-4 w-4 transition-transform duration-150 ${
             idx <= stars
-              ? 'fill-[#f59e0b] text-[#d97706]'
-              : 'fill-transparent text-[#c8c0b4]'
+              ? 'fill-[#f59e0b] text-[#b45309] drop-shadow-[0_1px_1px_rgba(217,119,6,0.35)]'
+              : 'fill-[#ece6da] text-[#ccc3b3]'
           }`}
           aria-hidden="true"
         />
@@ -61,129 +81,199 @@ function StarRow({ stars }: { stars: 0 | 1 | 2 | 3 }) {
 function StageCard({
   level,
   save,
+  isFrontier,
   onSelect,
+  onOpenStageLeaderboard,
 }: {
   level: LevelDefinition;
   save: SaveStateV2;
+  isFrontier: boolean;
   onSelect: (levelId: number) => void;
+  onOpenStageLeaderboard: (levelId: number) => void;
 }) {
   const unlocked = isLevelUnlocked(save, level.id);
   const progress = save.levels[level.id];
   const stars = progress?.stars ?? 0;
   const bestTime = progress?.bestTimeSec;
+  const bestScore = progress?.bestScore ?? 0;
   const bonusCount = progress?.bestBonusCount ?? 0;
   const completed = progress?.completed ?? false;
+  const isMastered = stars === 3;
 
   return (
-    <button
-      type="button"
-      disabled={!unlocked}
-      onClick={() => onSelect(level.id)}
-      data-testid={`stage-card-${level.id}`}
-      aria-label={`Stage ${level.id}: ${level.title}, ${level.tier}, ${
-        unlocked
-          ? completed
-            ? `${stars} stars, best time ${bestTime !== null ? formatDuration(bestTime) : 'none'}`
-            : 'Unlocked, ready to play'
-          : `Locked, complete Stage ${level.id - 1} to unlock`
-      }`}
+    <div
       style={{
         backgroundColor: unlocked ? level.theme.cardBg : '#f2efe9',
-        borderColor: unlocked ? level.theme.boardBorder : '#ddd7cc',
+        borderColor: isMastered
+          ? '#eab308'
+          : isFrontier
+          ? level.theme.accent
+          : unlocked
+          ? level.theme.boardBorder
+          : '#ddd7cc',
       }}
-      className={`group relative flex flex-col justify-between rounded-2xl border p-4 text-left transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#27203d] ${
-        unlocked
-          ? 'cursor-pointer shadow-sm hover:-translate-y-1 hover:shadow-md'
-          : 'cursor-not-allowed opacity-75'
-      }`}
+      className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border transition-all duration-150 ${
+        isMastered
+          ? 'ww-gold-mastery-card'
+          : unlocked
+          ? 'ww-parchment-card hover:-translate-y-1 hover:shadow-lg'
+          : 'opacity-75'
+      } ${isFrontier && unlocked ? 'ring-2 ring-offset-2 ring-[#d98a16]/50' : ''}`}
     >
-      <div>
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-3 min-w-0">
-            <div
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-2xl shadow-inner"
-              style={{
-                backgroundColor: unlocked ? level.theme.canvasAccent : '#e6e1d7',
-              }}
-              aria-hidden="true"
-            >
-              {unlocked ? level.icon : <Lock className="h-5 w-5 text-[#7a7368]" />}
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-[#6b655c]">
-                <span className="font-mono-num">STAGE {String(level.id).padStart(2, '0')}</span>
-                <span aria-hidden="true">·</span>
-                <span className="tabular-nums">
-                  {level.difficulty.gridSize}×{level.difficulty.gridSize}
-                </span>
+      {/* Top theme accent bar */}
+      <div
+        aria-hidden="true"
+        className="h-1.5 w-full"
+        style={{
+          background: unlocked
+            ? isMastered
+              ? 'linear-gradient(90deg, #f59e0b 0%, #fde047 50%, #d97706 100%)'
+              : level.theme.accent
+            : '#d6d0c4',
+        }}
+      />
+
+      <button
+        type="button"
+        disabled={!unlocked}
+        onClick={() => onSelect(level.id)}
+        data-testid={`stage-card-${level.id}`}
+        aria-label={`Stage ${level.id}: ${level.title}, ${level.tier}, ${
+          unlocked
+            ? completed
+              ? `${stars} stars, best score ${bestScore}, best time ${
+                  bestTime !== null ? formatDuration(bestTime) : 'none'
+                }`
+              : 'Unlocked, ready to play'
+            : `Locked, complete Stage ${level.id - 1} to unlock`
+        }`}
+        className={`flex flex-1 flex-col justify-between p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#27203d] ${
+          unlocked ? 'cursor-pointer' : 'cursor-not-allowed'
+        }`}
+      >
+        <div>
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-2xl shadow-inner ring-1 ring-black/5"
+                style={{
+                  backgroundColor: unlocked ? level.theme.canvasAccent : '#e6e1d7',
+                }}
+                aria-hidden="true"
+              >
+                {unlocked ? level.icon : <Lock className="h-5 w-5 text-[#7a7368]" />}
               </div>
-              <h3
-                className="font-display text-lg font-bold leading-snug truncate"
-                style={{ color: unlocked ? level.theme.ink : '#5e5850' }}
-              >
-                {level.title}
-              </h3>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-[#6b655c]">
+                  <span className="font-mono-num">STAGE {String(level.id).padStart(2, '0')}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">
+                    {level.difficulty.gridSize}×{level.difficulty.gridSize}
+                  </span>
+                  {isFrontier && !completed && unlocked && (
+                    <span className="rounded-full bg-[#fef3c7] px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-[#b45309]">
+                      Next
+                    </span>
+                  )}
+                </div>
+                <h3
+                  className="font-display text-lg font-bold leading-snug truncate"
+                  style={{ color: unlocked ? level.theme.ink : '#5e5850' }}
+                >
+                  {level.title}
+                </h3>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <span
-            className="text-xs font-medium truncate"
-            style={{ color: unlocked ? level.theme.mutedInk : '#777066' }}
-          >
-            {level.atmosphere}
-          </span>
-          <span
-            className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap shrink-0"
-            style={{
-              backgroundColor: unlocked ? level.theme.pillBg : '#e5e0d6',
-              color: unlocked ? level.theme.pillText : '#686158',
-            }}
-          >
-            {level.tier}
-          </span>
-        </div>
-      </div>
-
-      <div className="mt-4 border-t border-black/8 pt-3">
-        <div className="flex items-center justify-between gap-2">
-          <StarRow stars={stars} />
-          <div className="flex items-center gap-2.5 text-xs font-semibold text-[#5a544d] tabular-nums">
-            <span className="inline-flex items-center gap-1" title="Best clear time">
-              <Clock className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
-              {bestTime !== null ? formatDuration(bestTime) : '—'}
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+            <span
+              className="text-xs font-medium truncate"
+              style={{ color: unlocked ? level.theme.mutedInk : '#777066' }}
+            >
+              {level.atmosphere}
             </span>
-            <span className="inline-flex items-center gap-1" title="Best bonus words found">
-              <Sparkles className="h-3.5 w-3.5 text-[#d98a16]" aria-hidden="true" />
-              {bonusCount}
+            <span
+              className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap shrink-0"
+              style={{
+                backgroundColor: unlocked ? level.theme.pillBg : '#e5e0d6',
+                color: unlocked ? level.theme.pillText : '#686158',
+              }}
+            >
+              {level.tier}
             </span>
           </div>
         </div>
 
-        <div className="mt-2.5 flex items-center justify-between text-xs font-bold">
-          {unlocked ? (
-            <>
-              <span style={{ color: level.theme.mutedInk }} className="tabular-nums">
-                {level.difficulty.wordCount} words
-                {level.difficulty.exactReversedCount > 0
-                  ? ` · ${level.difficulty.exactReversedCount} rev`
-                  : ''}
+        <div className="mt-3.5 border-t border-black/8 pt-3">
+          <div className="flex items-center justify-between gap-2">
+            <StarRow stars={stars} />
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#5a544d] tabular-nums">
+              {bestScore > 0 && (
+                <span
+                  className="rounded-md bg-[#f4efe4] px-1.5 py-0.5 font-mono-num text-[11px] font-extrabold text-[#3d354d]"
+                  title="Best score"
+                >
+                  {bestScore.toLocaleString()}
+                </span>
+              )}
+              <span className="inline-flex items-center gap-0.5" title="Best clear time">
+                <Clock className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
+                {bestTime !== null ? formatDuration(bestTime) : '—'}
               </span>
-              <span
-                className="inline-flex items-center gap-1 transition-transform duration-150 group-hover:translate-x-0.5"
-                style={{ color: level.theme.accent }}
-              >
-                <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                {completed ? 'Replay' : 'Play'}
+              <span className="inline-flex items-center gap-0.5" title="Best bonus words found">
+                <Sparkles className="h-3.5 w-3.5 text-[#d98a16]" aria-hidden="true" />
+                {bonusCount}
               </span>
-            </>
-          ) : (
-            <span className="text-[#787166]">Complete Stage {level.id - 1} to unlock</span>
-          )}
+            </div>
+          </div>
+
+          <div className="mt-2.5 flex items-center justify-between text-xs font-bold">
+            {unlocked ? (
+              <>
+                <span style={{ color: level.theme.mutedInk }} className="tabular-nums">
+                  {level.difficulty.wordCount} words
+                  {level.difficulty.exactReversedCount > 0
+                    ? ` · ${level.difficulty.exactReversedCount} rev`
+                    : ''}
+                  {!isMastered && (
+                    <span className="opacity-70">
+                      {' '}
+                      · 3★ {level.difficulty.starThresholds.threeStar}
+                    </span>
+                  )}
+                </span>
+                <span
+                  className="inline-flex items-center gap-1 transition-transform duration-150 group-hover:translate-x-0.5"
+                  style={{ color: level.theme.accent }}
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                  {completed ? 'Replay' : 'Play'}
+                </span>
+              </>
+            ) : (
+              <span className="text-[#787166]">Complete Stage {level.id - 1} to unlock</span>
+            )}
+          </div>
         </div>
-      </div>
-    </button>
+      </button>
+
+      {/* Per-Stage Leaderboard Quick Button */}
+      {unlocked && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenStageLeaderboard(level.id);
+          }}
+          title={`View Stage ${level.id} Leaderboard`}
+          aria-label={`View Stage ${level.id} Leaderboard`}
+          className="absolute right-3 top-3.5 inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white/85 text-[#8a6116] ring-1 ring-black/10 transition-colors hover:bg-[#fef3c7] cursor-pointer"
+        >
+          <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -194,11 +284,15 @@ export function StageMap({
   onOpenShop,
   onOpenStickers,
   onOpenSettings,
+  onOpenLeaderboard,
+  onClaimMilestoneChest,
   onBackToTitle,
 }: StageMapProps) {
   const [filter, setFilter] = useState<FilterOption>('ALL');
+  const [chestToast, setChestToast] = useState<string | null>(null);
 
   const totalStars = getTotalStars(save);
+  const totalScore = getTotalScore(save);
   const completedCount = getCompletedCount(save);
   const pinnedSticker = useMemo(
     () => STICKERS.find((s) => s.id === save.pinnedStickerId) ?? null,
@@ -208,6 +302,8 @@ export function StageMap({
   const daily = useMemo(() => getDailyChallenge(), []);
   const dailyLevel = useMemo(() => getLevelById(daily.levelId), [daily.levelId]);
   const dailyDoneToday = save.dailyCompletedDate === daily.dateKey;
+  const dailyBestToday = save.dailyRuns[daily.dateKey];
+  const globalBoard = useMemo(() => getGlobalLeaderboard(save), [save]);
 
   const visibleChapters = useMemo(() => {
     return LEVEL_CHAPTERS.map((chap) => ({
@@ -218,19 +314,41 @@ export function StageMap({
     })).filter((c) => c.stages.length > 0);
   }, [filter]);
 
+  const handleChestClick = (chestId: string, name: string, coins: number) => {
+    onClaimMilestoneChest(chestId);
+    setChestToast(`Opened ${name}! +${coins} coins`);
+    window.setTimeout(() => setChestToast(null), 2600);
+  };
+
   return (
-    <div className="min-h-screen bg-[#f7f4ec] text-[#1f2430]">
-      {/* Storybook Game Shell Dock */}
-      <div className="sticky top-0 z-30 border-b border-[#e4ddd0] bg-[#fbf9f3]/95 shadow-xs">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:gap-3 sm:px-6 sm:py-3 lg:px-8">
-          <div className="flex items-center gap-3">
+    <div className="min-h-screen bg-[#f6f2e8] text-[#1f2430]">
+      {/* Storybook Glass Shell Dock */}
+      <div className="ww-glass-panel sticky top-0 z-30 border-b border-[#e2dacb]">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-3 lg:px-8">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={onBackToTitle}
-              className="font-display text-xl font-bold tracking-tight text-[#1e1a2e] hover:text-[#5257b8] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="font-display text-lg sm:text-xl font-bold tracking-tight text-[#1e1a2e] hover:text-[#5257b8] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Word Wonder
             </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenLeaderboard('global')}
+              title="Edit Player Profile & View Global Ranks"
+              className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-1 text-xs font-bold text-[#2b2440] ring-1 ring-[#dfd7c8] hover:bg-[#fffbeb] cursor-pointer"
+            >
+              <span aria-hidden="true">{save.playerProfile.avatarEmoji}</span>
+              <span className="max-w-[110px] truncate">{save.playerProfile.displayName}</span>
+              {globalBoard.playerRank && (
+                <span className="rounded-full bg-[#fef3c7] px-1.5 py-0.5 text-[10px] font-extrabold text-[#92400e] tabular-nums">
+                  #{globalBoard.playerRank}
+                </span>
+              )}
+            </button>
+
             {pinnedSticker && (
               <button
                 type="button"
@@ -248,31 +366,38 @@ export function StageMap({
             )}
           </div>
 
-          <div className="flex items-center gap-4 text-sm font-bold text-[#3b3648] tabular-nums">
-            <span className="inline-flex items-center gap-1.5" title="Total stars earned">
+          <div className="flex items-center gap-3 text-xs sm:text-sm font-bold text-[#3b3648] tabular-nums">
+            <span className="inline-flex items-center gap-1" title="Total stars earned">
               <Star className="h-4 w-4 fill-[#f59e0b] text-[#d97706]" aria-hidden="true" />
-              <span>{totalStars} / 60</span>
+              <span>{totalStars}/60</span>
             </span>
-            <span aria-hidden="true" className="text-[#c8c0b4]">
-              ·
+            <span className="hidden sm:inline-flex items-center gap-1 font-mono-num text-[#5b46d6]" title="Total Best Score">
+              <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{totalScore.toLocaleString()}</span>
             </span>
-            <span className="inline-flex items-center gap-1.5" title="Coin balance">
+            <span className="inline-flex items-center gap-1" title="Coin balance">
               <Coins className="h-4 w-4 text-[#d98a16]" aria-hidden="true" />
               <span data-testid="coin-balance">{save.coins}</span>
             </span>
-            <span aria-hidden="true" className="hidden sm:inline text-[#c8c0b4]">
-              ·
-            </span>
-            <span className="hidden sm:inline text-xs font-semibold text-[#645d54]">
-              {completedCount} / 20 cleared
+            <span className="hidden lg:inline text-xs font-semibold text-[#645d54]">
+              {completedCount}/20 cleared
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              data-testid="map-leaderboard-btn"
+              onClick={() => onOpenLeaderboard('global')}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#fef6e4] px-3 py-2 text-xs font-bold text-[#8a4b08] ring-1 ring-[#f3d48c] transition-colors hover:bg-[#fdecc8] whitespace-nowrap shrink-0 cursor-pointer sm:text-sm"
+            >
+              <Trophy className="h-4 w-4 text-[#d98a16]" aria-hidden="true" />
+              <span className="hidden sm:inline">Ranks</span>
+            </button>
             <button
               type="button"
               onClick={onOpenShop}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#fffdf7] px-3.5 py-2 text-xs font-bold text-[#27203d] ring-1 ring-[#ddd4c5] transition-colors hover:bg-[#f2ece0] whitespace-nowrap shrink-0 cursor-pointer sm:text-sm"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#fffdf7] px-3 py-2 text-xs font-bold text-[#27203d] ring-1 ring-[#ddd4c5] transition-colors hover:bg-[#f2ece0] whitespace-nowrap shrink-0 cursor-pointer sm:text-sm"
             >
               <ShoppingBag className="h-4 w-4 text-[#c83e2b]" aria-hidden="true" />
               <span>Shop</span>
@@ -280,16 +405,19 @@ export function StageMap({
             <button
               type="button"
               onClick={onOpenStickers}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#fffdf7] px-3.5 py-2 text-xs font-bold text-[#27203d] ring-1 ring-[#ddd4c5] transition-colors hover:bg-[#f2ece0] whitespace-nowrap shrink-0 cursor-pointer sm:text-sm"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#fffdf7] px-3 py-2 text-xs font-bold text-[#27203d] ring-1 ring-[#ddd4c5] transition-colors hover:bg-[#f2ece0] whitespace-nowrap shrink-0 cursor-pointer sm:text-sm"
             >
               <BookOpen className="h-4 w-4 text-[#6d48c7]" aria-hidden="true" />
-              <span>Stickers ({save.unlockedStickers.length}/{STICKERS.length})</span>
+              <span className="hidden sm:inline">
+                Stickers ({save.unlockedStickers.length}/{STICKERS.length})
+              </span>
+              <span className="sm:hidden">{save.unlockedStickers.length}</span>
             </button>
             <button
               type="button"
               onClick={onOpenSettings}
               aria-label="Open Settings"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#27203d] px-3.5 py-2 text-xs font-bold text-[#fffdf7] transition-colors hover:bg-[#372e54] whitespace-nowrap shrink-0 cursor-pointer sm:text-sm"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#27203d] px-3 py-2 text-xs font-bold text-[#fffdf7] transition-colors hover:bg-[#372e54] whitespace-nowrap shrink-0 cursor-pointer sm:text-sm"
             >
               <Settings className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Settings</span>
@@ -299,25 +427,25 @@ export function StageMap({
       </div>
 
       {/* Main Scrollable Stage Map Content */}
-      <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
-        <div className="flex flex-col justify-between gap-5 pb-6 border-b border-[#e5dfd3] lg:flex-row lg:items-end">
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <div className="flex flex-col justify-between gap-4 pb-5 border-b border-[#e5dfd3] lg:flex-row lg:items-end">
           <div>
             <h1 className="font-display text-3xl font-bold tracking-tight text-[#1e1a2e] sm:text-4xl">
               Whimsical Stage Map
             </h1>
             <p className="mt-1.5 max-w-2xl text-sm text-[#5c564e] sm:text-base">
-              Journey through twenty handcrafted worlds — from sunlit meadows to the aurora finale.
-              Stages 1–3 are open right away; clear each board to unlock the next realm.
+              Journey through twenty handcrafted worlds — chase 3-star speed &amp; clean-play
+              mastery to unlock Star Milestone Chests and climb the leaderboard.
             </p>
             {save.settings.unlockAllTestMode && (
-              <div className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-bold text-[#0f766e]">
+              <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-[#0f766e]">
                 <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Test Mode active — all 20 stages unlocked for instant play</span>
               </div>
             )}
           </div>
 
-          {/* Interactive Difficulty Filter Tabs (single clean row) */}
+          {/* Interactive Difficulty Filter Tabs */}
           <div
             role="tablist"
             aria-label="Filter stages by difficulty"
@@ -345,10 +473,87 @@ export function StageMap({
           </div>
         </div>
 
+        {/* World Star Mastery & Milestone Chests Strip */}
+        <section
+          aria-label="World Star Mastery and Milestone Chests"
+          className="ww-parchment-card mt-5 rounded-2xl border border-[#e3dac8] bg-[#fffdf8] p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Star className="h-4 w-4 fill-[#f59e0b] text-[#d97706]" aria-hidden="true" />
+              <span className="text-sm font-bold text-[#1e1a2e]">
+                World Star Mastery:{' '}
+                <span className="font-mono-num text-[#b45309]">{totalStars} / 60 ★</span>
+              </span>
+            </div>
+            {chestToast ? (
+              <span className="rounded-full bg-[#dcfce7] px-3 py-0.5 text-xs font-bold text-[#166534]">
+                {chestToast}
+              </span>
+            ) : (
+              <span className="text-xs font-semibold text-[#676057]">
+                Earn stars to open milestone coin chests
+              </span>
+            )}
+          </div>
+
+          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#ede6d8]">
+            <div
+              className="h-full rounded-full transition-all duration-300"
+              style={{
+                width: `${Math.min(100, Math.round((totalStars / 60) * 100))}%`,
+                background: 'linear-gradient(90deg, #f59e0b 0%, #eab308 60%, #d97706 100%)',
+              }}
+            />
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {STAR_MILESTONE_CHESTS.map((chest) => {
+              const claimed = save.claimedMilestoneChests.includes(chest.id);
+              const unlockedChest = totalStars >= chest.starsRequired;
+              const ready = unlockedChest && !claimed;
+
+              return (
+                <button
+                  key={chest.id}
+                  type="button"
+                  disabled={!ready}
+                  onClick={() => handleChestClick(chest.id, chest.name, chest.coinsReward)}
+                  data-testid={`milestone-chest-${chest.id}`}
+                  className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-all ${
+                    claimed
+                      ? 'border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]'
+                      : ready
+                      ? 'animate-chest-ready cursor-pointer border-[#f59e0b] bg-[#fffbeb] text-[#78350f] shadow-sm hover:bg-[#fef3c7]'
+                      : 'border-[#e8e1d4] bg-[#f8f5ee] text-[#6d665d] opacity-80'
+                  }`}
+                >
+                  <span className="text-xl shrink-0" aria-hidden="true">
+                    {chest.emoji}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1 text-xs font-extrabold">
+                      <span className="truncate">{chest.name}</span>
+                      <span className="font-mono-num shrink-0">{chest.starsRequired}★</span>
+                    </div>
+                    <div className="text-[11px] font-semibold">
+                      {claimed
+                        ? 'Claimed ✓'
+                        : ready
+                        ? `Claim +${chest.coinsReward} coins!`
+                        : `+${chest.coinsReward} coins`}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
         {/* Daily Seed Challenge Banner */}
         <section
           aria-label="Daily Seed Challenge"
-          className="mt-6 flex flex-col justify-between gap-4 rounded-2xl border p-4 sm:flex-row sm:items-center sm:px-5"
+          className="ww-parchment-card mt-5 flex flex-col justify-between gap-4 rounded-2xl border p-4 sm:flex-row sm:items-center sm:px-5"
           style={{
             backgroundColor: dailyLevel.theme.cardBg,
             borderColor: dailyLevel.theme.boardBorder,
@@ -370,88 +575,124 @@ export function StageMap({
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono-num">{daily.shareCode}</span>
+                {dailyBestToday && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-num text-[#15803d]">
+                      Best: {dailyBestToday.score.toLocaleString()} ({dailyBestToday.stars}★)
+                    </span>
+                  </>
+                )}
               </div>
               <h2 className="font-display text-lg font-bold text-[#1e1a2e] truncate">
                 {dailyLevel.title}
               </h2>
               <p className="text-xs text-[#615a52]">
                 {dailyDoneToday
-                  ? 'Daily bonus claimed! Replay anytime or share the code with friends.'
+                  ? 'Daily bonus claimed! Replay for a higher score on today’s Daily Leaderboard.'
                   : `Clear today’s rotating puzzle for a +${daily.bonusCoins} bonus coin payout.`}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            data-testid="daily-challenge-btn"
-            onClick={() => onPlayDailyChallenge(daily.levelId, daily.seed)}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold shadow-xs transition-transform duration-150 hover:-translate-y-0.5 whitespace-nowrap cursor-pointer sm:text-sm"
-            style={{
-              backgroundColor: dailyDoneToday ? '#dcfce7' : dailyLevel.theme.accent,
-              color: dailyDoneToday ? '#166534' : dailyLevel.theme.accentContrast,
-            }}
-          >
-            {dailyDoneToday ? (
-              <>
-                <Check className="h-4 w-4" aria-hidden="true" />
-                <span>Replay Daily</span>
-              </>
-            ) : (
-              <>
-                <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                <span>Play Daily (+{daily.bonusCoins})</span>
-              </>
-            )}
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onOpenLeaderboard('daily')}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/90 px-3.5 py-2.5 text-xs font-bold text-[#27203d] ring-1 ring-black/10 hover:bg-[#fffbeb] cursor-pointer sm:text-sm"
+            >
+              <Trophy className="h-3.5 w-3.5 text-[#d98a16]" aria-hidden="true" />
+              <span>Daily Ranks</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="daily-challenge-btn"
+              onClick={() => onPlayDailyChallenge(daily.levelId, daily.seed)}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold shadow-xs transition-transform duration-150 hover:-translate-y-0.5 whitespace-nowrap cursor-pointer sm:text-sm"
+              style={{
+                backgroundColor: dailyDoneToday ? '#dcfce7' : dailyLevel.theme.accent,
+                color: dailyDoneToday ? '#166534' : dailyLevel.theme.accentContrast,
+              }}
+            >
+              {dailyDoneToday ? (
+                <>
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                  <span>Replay Daily</span>
+                </>
+              ) : (
+                <>
+                  <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                  <span>Play Daily (+{daily.bonusCoins})</span>
+                </>
+              )}
+            </button>
+          </div>
         </section>
 
         {/* Chapters & Stage Path Grid */}
         <div className="mt-8 space-y-12">
-          {visibleChapters.map((chapter, chapIdx) => (
-            <section key={chapter.chapter} aria-labelledby={`chapter-heading-${chapter.chapter}`}>
-              <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-                <div>
-                  <h2
-                    id={`chapter-heading-${chapter.chapter}`}
-                    className="font-display text-2xl font-bold text-[#1e1a2e]"
-                  >
-                    {chapter.title}
-                  </h2>
-                  <p className="mt-0.5 text-sm text-[#615a52]">{chapter.subtitle}</p>
+          {visibleChapters.map((chapter, chapIdx) => {
+            const chapterStars = chapter.stages.reduce(
+              (acc, lvl) => acc + (save.levels[lvl.id]?.stars ?? 0),
+              0
+            );
+            const chapterMaxStars = chapter.stages.length * 3;
+            return (
+              <section key={chapter.chapter} aria-labelledby={`chapter-heading-${chapter.chapter}`}>
+                <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <h2
+                      id={`chapter-heading-${chapter.chapter}`}
+                      className="font-display text-2xl font-bold text-[#1e1a2e]"
+                    >
+                      {chapter.title}
+                    </h2>
+                    <p className="mt-0.5 text-sm text-[#615a52]">{chapter.subtitle}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-[#3b344c] ring-1 ring-[#e4ddd0] tabular-nums">
+                      <Star className="h-3.5 w-3.5 fill-[#f59e0b] text-[#d97706]" aria-hidden="true" />
+                      <span>
+                        {chapterStars}/{chapterMaxStars}
+                      </span>
+                    </span>
+                    <span className="text-xs font-bold text-[#756d63] font-mono-num">
+                      {chapter.range}
+                    </span>
+                  </div>
                 </div>
-                <span className="text-xs font-bold text-[#756d63] font-mono-num">
-                  {chapter.range}
-                </span>
-              </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {chapter.stages.map((level) => (
-                  <StageCard
-                    key={level.id}
-                    level={level}
-                    save={save}
-                    onSelect={onSelectLevel}
-                  />
-                ))}
-              </div>
-
-              {chapIdx < visibleChapters.length - 1 && (
-                <div className="mt-10 flex justify-center" aria-hidden="true">
-                  <svg width="240" height="24" viewBox="0 0 240 24" fill="none">
-                    <path
-                      d="M12 12C54 2 86 22 120 12C154 2 186 22 228 12"
-                      stroke="#D5CCB9"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeDasharray="6 8"
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {chapter.stages.map((level) => (
+                    <StageCard
+                      key={level.id}
+                      level={level}
+                      save={save}
+                      isFrontier={level.id === save.unlockedUpTo}
+                      onSelect={onSelectLevel}
+                      onOpenStageLeaderboard={(id) => onOpenLeaderboard('level', id)}
                     />
-                    <circle cx="120" cy="12" r="4" fill="#D98A16" />
-                  </svg>
+                  ))}
                 </div>
-              )}
-            </section>
-          ))}
+
+                {chapIdx < visibleChapters.length - 1 && (
+                  <div className="mt-10 flex justify-center" aria-hidden="true">
+                    <svg width="240" height="24" viewBox="0 0 240 24" fill="none">
+                      <path
+                        d="M12 12C54 2 86 22 120 12C154 2 186 22 228 12"
+                        stroke="#D5CCB9"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeDasharray="6 8"
+                      />
+                      <circle cx="120" cy="12" r="4" fill="#D98A16" />
+                    </svg>
+                  </div>
+                )}
+              </section>
+            );
+          })}
         </div>
       </main>
     </div>

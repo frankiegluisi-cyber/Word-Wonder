@@ -69,6 +69,50 @@ export interface SpeedThresholds {
 
 export type SpeedTierId = 'lightning' | 'speedy' | 'cozy' | 'relaxed';
 
+export interface StarThresholds {
+  oneStar: number;
+  twoStar: number;
+  threeStar: number;
+}
+
+export interface ScoreBreakdown {
+  wordScore: number;
+  speedBonus: number;
+  hintBonus: number;
+  streakBonus: number;
+  bonusWordScore: number;
+  goldenWordScore: number;
+  totalScore: number;
+  stars: 1 | 2 | 3;
+  nextStarScore: number | null;
+  pointsToNextStar: number;
+  starThresholds: StarThresholds;
+  speedTier: SpeedTierId;
+  speedLabel: string;
+  speedBonusCoins: number;
+}
+
+export interface LevelBestRun {
+  score: number;
+  stars: 1 | 2 | 3;
+  elapsedSec: number;
+  hintsUsed: number;
+  bonusCount: number;
+  maxCombo: number;
+  completedAt: string;
+}
+
+export interface DailyRunRecord extends LevelBestRun {
+  dateKey: string;
+  levelId: number;
+  seed: number;
+}
+
+export interface PlayerProfile {
+  displayName: string;
+  avatarEmoji: string;
+}
+
 export interface LevelDifficultySpec {
   levelId: number;
   tier: DifficultyTier;
@@ -82,6 +126,7 @@ export interface LevelDifficultySpec {
   decoyRate: number;
   avgWordLength: number;
   speedThresholds: SpeedThresholds;
+  starThresholds: StarThresholds;
   baseClearCoins: number;
 }
 
@@ -132,6 +177,8 @@ export interface LevelProgress {
   completed: boolean;
   stars: 0 | 1 | 2 | 3;
   bestTimeSec: number | null;
+  bestScore: number;
+  bestRun: LevelBestRun | null;
   bestBonusCount: number;
   totalBonusFound: number;
   plays: number;
@@ -183,6 +230,15 @@ export interface StickerDefinition {
   unlockHint: string;
 }
 
+export interface StarMilestoneChest {
+  id: string;
+  starsRequired: number;
+  name: string;
+  emoji: string;
+  coinsReward: number;
+  subtitle: string;
+}
+
 export interface SaveStateV2 {
   version: 2;
   coins: number;
@@ -197,7 +253,38 @@ export interface SaveStateV2 {
   equippedPaper: BoardPaperId;
   unlockedStickers: string[];
   pinnedStickerId: string | null;
+  playerProfile: PlayerProfile;
+  claimedMilestoneChests: string[];
+  dailyRuns: Record<string, DailyRunRecord>;
   settings: GameSettings;
 }
+
+export interface GlobalLeaderboardEntry {
+  id: string;
+  displayName: string;
+  avatarEmoji: string;
+  totalStars: number;
+  totalScore: number;
+  levelsCompleted: number;
+  threeStarCount: number;
+  isPlayer: boolean;
+  badge?: string;
+}
+
+export interface LevelLeaderboardEntry {
+  id: string;
+  displayName: string;
+  avatarEmoji: string;
+  score: number;
+  stars: 1 | 2 | 3;
+  elapsedSec: number;
+  hintsUsed: number;
+  bonusCount: number;
+  maxCombo: number;
+  isPlayer: boolean;
+  completedAt?: string;
+}
+
+export type LeaderboardTab = 'global' | 'level' | 'daily';
 
 export type AppScreen = 'title' | 'map' | 'playing';
