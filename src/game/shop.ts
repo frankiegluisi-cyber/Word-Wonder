@@ -1,0 +1,346 @@
+import { BoardPaperId, ShopItem, StickerDefinition, TrailStyleId } from './types';
+
+export interface TrailStyleConfig {
+  id: TrailStyleId;
+  name: string;
+  activeStroke: string;
+  activeGlow: string;
+  particleColors: string[];
+}
+
+export const TRAIL_STYLES: Record<TrailStyleId, TrailStyleConfig> = {
+  sunbeam: {
+    id: 'sunbeam',
+    name: 'Sunbeam Ribbon',
+    activeStroke: '#F59E0B',
+    activeGlow: 'rgba(245, 158, 11, 0.45)',
+    particleColors: ['#F59E0B', '#FBBF24', '#FEF08A', '#FB923C'],
+  },
+  'cotton-candy': {
+    id: 'cotton-candy',
+    name: 'Cotton Candy Glow',
+    activeStroke: '#EC4899',
+    activeGlow: 'rgba(236, 72, 153, 0.42)',
+    particleColors: ['#F472B6', '#C084FC', '#38BDF8', '#FBCFE8'],
+  },
+  starlight: {
+    id: 'starlight',
+    name: 'Starlight Comet',
+    activeStroke: '#6366F1',
+    activeGlow: 'rgba(99, 102, 241, 0.45)',
+    particleColors: ['#818CF8', '#38BDF8', '#FDE047', '#C4B5FD'],
+  },
+  'emerald-firefly': {
+    id: 'emerald-firefly',
+    name: 'Emerald Firefly',
+    activeStroke: '#10B981',
+    activeGlow: 'rgba(16, 185, 129, 0.45)',
+    particleColors: ['#34D399', '#A3E635', '#FDE047', '#2DD4BF'],
+  },
+  'retro-neon': {
+    id: 'retro-neon',
+    name: 'Retro Diner Pop',
+    activeStroke: '#E11D48',
+    activeGlow: 'rgba(225, 29, 72, 0.42)',
+    particleColors: ['#FB7185', '#38BDF8', '#FBBF24', '#F43F5E'],
+  },
+  'aurora-prism': {
+    id: 'aurora-prism',
+    name: 'Aurora Prism',
+    activeStroke: '#7C3AED',
+    activeGlow: 'rgba(124, 58, 237, 0.48)',
+    particleColors: ['#8B5CF6', '#EC4899', '#06B6D4', '#34D399', '#FBBF24'],
+  },
+};
+
+export interface BoardPaperConfig {
+  id: BoardPaperId;
+  name: string;
+  bgOverride: string | null;
+  borderOverride: string | null;
+  cellTint: string;
+}
+
+export const BOARD_PAPERS: Record<BoardPaperId, BoardPaperConfig> = {
+  'ivory-linen': {
+    id: 'ivory-linen',
+    name: 'Theme Default Paper',
+    bgOverride: null,
+    borderOverride: null,
+    cellTint: 'rgba(255,255,255,0.65)',
+  },
+  'warm-parchment': {
+    id: 'warm-parchment',
+    name: 'Warm Storybook Parchment',
+    bgOverride: '#FDF8EC',
+    borderOverride: '#DFC99B',
+    cellTint: 'rgba(253, 248, 236, 0.85)',
+  },
+  'moonlit-vellum': {
+    id: 'moonlit-vellum',
+    name: 'Moonlit Lavender Vellum',
+    bgOverride: '#F6F4FD',
+    borderOverride: '#CBC2EA',
+    cellTint: 'rgba(246, 244, 253, 0.88)',
+  },
+  'mint-botanical': {
+    id: 'mint-botanical',
+    name: 'Botanical Sage Press',
+    bgOverride: '#F3FAF5',
+    borderOverride: '#B6D9C2',
+    cellTint: 'rgba(243, 250, 245, 0.88)',
+  },
+};
+
+export const STICKERS: readonly StickerDefinition[] = [
+  {
+    id: 'sunny-sprout',
+    name: 'Sunny Sprout',
+    caption: 'Your very first chapter step in Word Wonder.',
+    emoji: '🌱',
+    bg: '#FEF3C7',
+    ring: '#F59E0B',
+    source: 'milestone',
+    unlockHint: 'Complete any 1 level',
+  },
+  {
+    id: 'lightning-quill',
+    name: 'Lightning Quill',
+    caption: 'Swift eyes and nimble fingers!',
+    emoji: '⚡',
+    bg: '#E0F2FE',
+    ring: '#0284C7',
+    source: 'milestone',
+    unlockHint: 'Earn a Lightning speed clear',
+  },
+  {
+    id: 'bonus-bee',
+    name: 'Bonus Honeybee',
+    caption: 'Collector of hidden side-path treasures.',
+    emoji: '🐝',
+    bg: '#FEF9C3',
+    ring: '#CA8A04',
+    source: 'milestone',
+    unlockHint: 'Discover 5 bonus words total',
+  },
+  {
+    id: 'chapter-explorer',
+    name: 'Horizon Compass',
+    caption: 'Master of the first storybook chapter.',
+    emoji: '🧭',
+    bg: '#DCFCE7',
+    ring: '#16A34A',
+    source: 'milestone',
+    unlockHint: 'Complete 6 levels',
+  },
+  {
+    id: 'star-collector',
+    name: 'Constellation Crown',
+    caption: 'Halfway across all twenty whimsical realms.',
+    emoji: '👑',
+    bg: '#EDE9FE',
+    ring: '#7C3AED',
+    source: 'milestone',
+    unlockHint: 'Earn 30 total stars',
+  },
+  {
+    id: 'aurora-owl',
+    name: 'Aurora Dream Owl',
+    caption: 'Grand finisher of Dreamland & Imagination.',
+    emoji: '🦉',
+    bg: '#FCE7F3',
+    ring: '#DB2777',
+    source: 'milestone',
+    unlockHint: 'Complete Level 20',
+  },
+  {
+    id: 'teacup-cat',
+    name: 'Teacup Kitten',
+    caption: 'Purrs quietly beside rainy-day puzzles.',
+    emoji: '🐱',
+    bg: '#FFEDD5',
+    ring: '#EA580C',
+    source: 'shop',
+    unlockHint: 'Available in Coin Shop',
+  },
+  {
+    id: 'astro-fox',
+    name: 'Starlight Fox',
+    caption: 'Leaps lightly from comet tail to comet tail.',
+    emoji: '🦊',
+    bg: '#E0E7FF',
+    ring: '#4F46E5',
+    source: 'shop',
+    unlockHint: 'Available in Coin Shop',
+  },
+  {
+    id: 'coral-whale',
+    name: 'Lagoon Whale',
+    caption: 'Hums soft melodies beneath turquoise reefs.',
+    emoji: '🐳',
+    bg: '#CCFBF1',
+    ring: '#0D9488',
+    source: 'shop',
+    unlockHint: 'Available in Coin Shop',
+  },
+  {
+    id: 'rainbow-unicorn',
+    name: 'Prism Unicorn',
+    caption: 'Leaves iridescent sparkles on every word.',
+    emoji: '🦄',
+    bg: '#FAE8FF',
+    ring: '#C026D3',
+    source: 'shop',
+    unlockHint: 'Available in Coin Shop',
+  },
+];
+
+/**
+ * Calibrated Coin Shop pricing curve across Levels 1–20:
+ * Players earn ~60–110 coins per stage clear (+bonus words), giving steady
+ * joyful unlocks every 1–2 levels from Level 1 all the way through Level 20.
+ */
+export const SHOP_ITEMS: readonly ShopItem[] = [
+  {
+    id: 'trail-sunbeam',
+    kind: 'trail',
+    name: 'Sunbeam Ribbon',
+    description: 'Warm golden trail with honey-gold sparks.',
+    price: 0,
+    previewColor: '#F59E0B',
+    secondaryColor: '#FDE68A',
+    styleId: 'sunbeam',
+  },
+  {
+    id: 'trail-cotton-candy',
+    kind: 'trail',
+    name: 'Cotton Candy Glow',
+    description: 'Pastel rose-lilac watercolor ribbon & sparkles.',
+    price: 75,
+    previewColor: '#EC4899',
+    secondaryColor: '#FBCFE8',
+    styleId: 'cotton-candy',
+  },
+  {
+    id: 'trail-emerald-firefly',
+    kind: 'trail',
+    name: 'Emerald Firefly',
+    description: 'Woodland jade glow trailing twinkling fireflies.',
+    price: 120,
+    previewColor: '#10B981',
+    secondaryColor: '#A7F3D0',
+    styleId: 'emerald-firefly',
+  },
+  {
+    id: 'trail-starlight',
+    kind: 'trail',
+    name: 'Starlight Comet',
+    description: 'Cosmic indigo trail dusted with stardust sparks.',
+    price: 165,
+    previewColor: '#6366F1',
+    secondaryColor: '#C7D2FE',
+    styleId: 'starlight',
+  },
+  {
+    id: 'trail-retro-neon',
+    kind: 'trail',
+    name: 'Retro Diner Pop',
+    description: 'Cherry-red & sky-blue jukebox shimmer ribbon.',
+    price: 210,
+    previewColor: '#E11D48',
+    secondaryColor: '#FDA4AF',
+    styleId: 'retro-neon',
+  },
+  {
+    id: 'trail-aurora-prism',
+    kind: 'trail',
+    name: 'Aurora Prism',
+    description: 'Iridescent finale trail bursting with rainbow flecks.',
+    price: 280,
+    previewColor: '#7C3AED',
+    secondaryColor: '#DDD6FE',
+    styleId: 'aurora-prism',
+  },
+  {
+    id: 'paper-ivory-linen',
+    kind: 'paper',
+    name: 'Theme Default Paper',
+    description: 'Adapts naturally to each stage’s storybook palette.',
+    price: 0,
+    previewColor: '#FFFDF7',
+    secondaryColor: '#E4D8AF',
+    styleId: 'ivory-linen',
+  },
+  {
+    id: 'paper-warm-parchment',
+    kind: 'paper',
+    name: 'Warm Parchment',
+    description: 'Sun-warmed cream linen board for cozy reading.',
+    price: 95,
+    previewColor: '#FDF8EC',
+    secondaryColor: '#DFC99B',
+    styleId: 'warm-parchment',
+  },
+  {
+    id: 'paper-mint-botanical',
+    kind: 'paper',
+    name: 'Botanical Sage Press',
+    description: 'Crisp mint-tinted botanical stationery texture.',
+    price: 145,
+    previewColor: '#F3FAF5',
+    secondaryColor: '#B6D9C2',
+    styleId: 'mint-botanical',
+  },
+  {
+    id: 'paper-moonlit-vellum',
+    kind: 'paper',
+    name: 'Moonlit Vellum',
+    description: 'Soft lavender twilight stationery with deep ink.',
+    price: 195,
+    previewColor: '#F6F4FD',
+    secondaryColor: '#CBC2EA',
+    styleId: 'moonlit-vellum',
+  },
+  {
+    id: 'sticker-teacup-cat',
+    kind: 'sticker',
+    name: 'Teacup Kitten Sticker',
+    description: 'Pin this cozy café companion to your Stage Map.',
+    price: 60,
+    previewColor: '#FFEDD5',
+    secondaryColor: '#EA580C',
+    stickerId: 'teacup-cat',
+  },
+  {
+    id: 'sticker-astro-fox',
+    kind: 'sticker',
+    name: 'Starlight Fox Sticker',
+    description: 'A playful cosmic explorer for your Sticker Book.',
+    price: 110,
+    previewColor: '#E0E7FF',
+    secondaryColor: '#4F46E5',
+    stickerId: 'astro-fox',
+  },
+  {
+    id: 'sticker-coral-whale',
+    kind: 'sticker',
+    name: 'Lagoon Whale Sticker',
+    description: 'Gentle ocean friend for your scrapbook badge.',
+    price: 160,
+    previewColor: '#CCFBF1',
+    secondaryColor: '#0D9488',
+    stickerId: 'coral-whale',
+  },
+  {
+    id: 'sticker-rainbow-unicorn',
+    kind: 'sticker',
+    name: 'Prism Unicorn Sticker',
+    description: 'Legendary shimmering crest for grand masters.',
+    price: 240,
+    previewColor: '#FAE8FF',
+    secondaryColor: '#C026D3',
+    stickerId: 'rainbow-unicorn',
+  },
+];
+
+export const WHISPER_PEEK_COST = 15;

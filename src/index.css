@@ -1,0 +1,221 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: #f8f6f0;
+    color: #1f2430;
+    margin: 0;
+    overflow-x: hidden;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Auto-fitting square grid powered by CSS Container Queries:
+   guarantees zero overflow across 360px phones, tall phones, tablets & desktop */
+.ww-board-stage {
+  container-type: size;
+}
+
+.ww-board-square {
+  width: min(100cqw, 100cqh, 620px);
+  height: min(100cqw, 100cqh, 620px);
+  container-type: inline-size;
+}
+
+.ww-grid-letter {
+  font-size: clamp(12px, calc(54cqw / var(--grid-size, 10)), 30px);
+  line-height: 1;
+}
+
+.ww-grid-letter-lg {
+  font-size: clamp(14px, calc(62cqw / var(--grid-size, 10)), 34px);
+  line-height: 1;
+}
+
+/* Tactile rounded storybook puzzle book surface */
+.ww-storybook-frame {
+  box-shadow:
+    0 10px 26px -10px rgba(34, 28, 48, 0.14),
+    0 2px 6px rgba(34, 28, 48, 0.06),
+    inset 0 -3px 0 rgba(34, 28, 48, 0.06);
+}
+
+/* GPU-only compositor keyframes (transform & opacity ONLY) */
+@keyframes hintBeacon {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes popFound {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes wrongSwipeShake {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.9;
+  }
+  25% {
+    transform: translate3d(-5px, 0, 0);
+    opacity: 0.8;
+  }
+  50% {
+    transform: translate3d(5px, 0, 0);
+    opacity: 0.65;
+  }
+  75% {
+    transform: translate3d(-3px, 0, 0);
+    opacity: 0.35;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes clearCascadePulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.42;
+  }
+  45% {
+    transform: scale(1.03);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0.48;
+  }
+}
+
+@keyframes medalStamp {
+  0% {
+    transform: scale(1.75) rotate(-14deg);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(0.94) rotate(3deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(-3deg);
+    opacity: 1;
+  }
+}
+
+@keyframes phoneticPulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.07);
+  }
+}
+
+@keyframes flyingOrb {
+  0% {
+    transform: translate3d(var(--orb-sx), var(--orb-sy), 0) scale(1.15);
+    opacity: 0.95;
+  }
+  75% {
+    transform: translate3d(var(--orb-ex), var(--orb-ey), 0) scale(0.85);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(var(--orb-ex), var(--orb-ey), 0) scale(0.2);
+    opacity: 0;
+  }
+}
+
+.animate-hint-beacon {
+  animation: hintBeacon 1.45s ease-in-out infinite;
+}
+
+.animate-pop-found {
+  animation: popFound 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-wrong-swipe {
+  animation: wrongSwipeShake 150ms cubic-bezier(0.36, 0.07, 0.19, 0.97) forwards;
+}
+
+.animate-clear-cascade {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: clearCascadePulse 420ms ease-in-out forwards;
+}
+
+.animate-medal-stamp {
+  animation: medalStamp 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-phonetic-pulse {
+  animation: phoneticPulse 420ms ease-out;
+}
+
+.animate-flying-orb {
+  animation: flyingOrb 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.reduced-motion *,
+.reduced-motion *::before,
+.reduced-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-hint-beacon,
+  .animate-pop-found,
+  .animate-wrong-swipe,
+  .animate-clear-cascade,
+  .animate-medal-stamp,
+  .animate-phonetic-pulse,
+  .animate-flying-orb {
+    animation: none !important;
+  }
+}

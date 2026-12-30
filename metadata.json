@@ -1,0 +1,6 @@
+{
+  "name": "Word Wonder",
+  "description": "A whimsical 20-stage word search adventure with tactile glowing trails, Word Whisper Peek clues, bonus words, speed rewards, coin shop, and collectible stickers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
