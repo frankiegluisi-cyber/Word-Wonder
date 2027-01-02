@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -38,7 +38,7 @@ import {
   evaluateLevelScore,
   formatDuration,
 } from '../game/difficulty';
-import { BOARD_PAPERS, TILE_SKINS, TRAIL_STYLES, WHISPER_PEEK_COST } from '../game/shop';
+import { getChapterPaperTheme, TILE_SKINS, TRAIL_STYLES, WHISPER_PEEK_COST } from '../game/shop';
 import {
   computeSnappedCells,
   evaluateTracedSelection,
@@ -55,6 +55,7 @@ import {
   SpeedTierId,
 } from '../game/types';
 import { useLiveWordBoard } from '../hooks/useLiveWordBoard';
+import { CompanionStage } from './CompanionStage';
 import { ParticleCanvas, ParticleCanvasHandle } from './ParticleCanvas';
 import { ThemeCornerMotif } from './ThemeCornerMotif';
 
@@ -166,6 +167,7 @@ export function WordBoardScreen({
   onOpenSeedShare,
   reshuffleNonce,
 }: WordBoardScreenProps) {
+  const trailSvgId = useId().replace(/:/g, '');
   const { level, board, seed, reshuffle } = useLiveWordBoard(levelId, overrideSeed);
   const [foundWords, setFoundWords] = useState<string[]>([]);
   const [foundBonusWords, setFoundBonusWords] = useState<string[]>([]);
@@ -184,6 +186,14 @@ export function WordBoardScreen({
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [isClearingCascade, setIsClearingCascade] = useState(false);
   const [isCompleted, setIsCompleted] = useState(false);
+
+  // Decorative companion reactions & playful peek tokens
+  const [wordFoundToken, setWordFoundToken] = useState(0);
+  const [bonusToken, setBonusToken] = useState(0);
+  const [peekToken, setPeekToken] = useState(0);
+  const halfwayFiredRef = useRef(false);
+  const lastActivityRef = useRef<number>(Date.now());
+  const lastPeekMsRef = useRef<number>(0);
 
   // Combo speed streak (8-second window)
   const [combo, setCombo] = useState(1);
@@ -212,8 +222,14 @@ export function WordBoardScreen({
   const boardShakeTimerRef = useRef<number | null>(null);
   const coinTimersRef = useRef<Set<number>>(new Set());
 
+  const sfxActive = save.settings.soundEnabled && (save.settings.sfxEnabled ?? true);
+  const sfxPack = save.equippedSfxPack ?? 'storybook-chime';
+  const companionsEnabled = save.settings.companionsEnabled ?? true;
+  const companionId = save.equippedCompanion ?? 'penguins-duo';
+  const companionStyleId = save.equippedCompanionStyle ?? 'theme-igloo';
+
   const trailStyle = TRAIL_STYLES[save.equippedTrail] ?? TRAIL_STYLES.sunbeam;
-  const paperStyle = BOARD_PAPERS[save.equippedPaper] ?? BOARD_PAPERS['ivory-linen'];
+  const chapterPaper = getChapterPaperTheme(level.chapter);
   const tileSkin =
     TILE_SKINS[save.equippedTileSkin ?? 'classic-ink'] ?? TILE_SKINS['classic-ink'];
   const victoryFx = save.equippedVictoryFx ?? 'storybook-confetti';
@@ -256,6 +272,10 @@ export function WordBoardScreen({
   const showToast = useCallback((text: string, tone: ToastMessage['tone']) => {
     idCounterRef.current += 1;
     setToast({ id: idCounterRef.current, text, tone });
+  }, []);
+
+  const markPlayerActivity = useCallback(() => {
+    lastActivityRef.current = Date.now();
   }, []);
 
   // Auto-dismiss toast cleanly
@@ -330,7 +350,34 @@ export function WordBoardScreen({
     lastFoundMsRef.current = null;
     setIsClearingCascade(false);
     setIsCompleted(false);
+    setWordFoundToken(0);
+    setBonusToken(0);
+    setPeekToken(0);
+    halfwayFiredRef.current = false;
+    lastActivityRef.current = Date.now();
+    lastPeekMsRef.current = 0;
   }, [levelId, seed, cleanupTransientTimers]);
+
+  // Playful decorative companion peek after 10s of player inactivity (rate-limited cleanly)
+  useEffect(() => {
+    if (
+      isPaused ||
+      isCompleted ||
+      isClearingCascade ||
+      !companionsEnabled ||
+      companionId === 'none'
+    ) {
+      return;
+    }
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      if (now - lastActivityRef.current >= 10_000 && now - lastPeekMsRef.current >= 14_000) {
+        lastPeekMsRef.current = now;
+        setPeekToken((t) => t + 1);
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isPaused, isCompleted, isClearingCascade, companionsEnabled, companionId]);
 
   // Pause cleanup: cancel active drag & speech so nothing glitches when paused
   useEffect(() => {
@@ -445,9 +492,11 @@ export function WordBoardScreen({
       idCounterRef.current += 1;
       const orbId = idCounterRef.current;
       setFlyingOrbs((prev) => [...prev, { id: orbId, sx, sy, ex, ey, color }]);
-      window.setTimeout(() => {
+      const orbTimer = window.setTimeout(() => {
+        coinTimersRef.current.delete(orbTimer);
         setFlyingOrbs((prev) => prev.filter((o) => o.id !== orbId));
       }, 500);
+      coinTimersRef.current.add(orbTimer);
     },
     [board.gridSize, save.settings.reducedMotion]
   );
@@ -492,14 +541,14 @@ export function WordBoardScreen({
     (cells: readonly CellCoord[], coinAmount: number) => {
       if (coinAmount <= 0) return;
       if (save.settings.reducedMotion || cells.length === 0) {
-        playCoinClink(save.settings.soundEnabled, 0);
+        playCoinClink(sfxActive, 0, sfxPack);
         return;
       }
 
       const gridEl = gridContainerRef.current;
       const badgeEl = coinBadgeRef.current;
       if (!gridEl || !badgeEl) {
-        playCoinClink(save.settings.soundEnabled, 0);
+        playCoinClink(sfxActive, 0, sfxPack);
         return;
       }
 
@@ -528,7 +577,7 @@ export function WordBoardScreen({
 
         const arriveTimer = window.setTimeout(() => {
           coinTimersRef.current.delete(arriveTimer);
-          playCoinClink(save.settings.soundEnabled, i);
+          playCoinClink(sfxActive, i, sfxPack);
           setCoinBounce(false);
           if (coinBounceTimerRef.current !== null) {
             window.clearTimeout(coinBounceTimerRef.current);
@@ -554,7 +603,7 @@ export function WordBoardScreen({
 
       setFlyingCoins((prev) => [...prev, ...newCoins]);
     },
-    [board.gridSize, save.settings.reducedMotion, save.settings.soundEnabled]
+    [board.gridSize, save.settings.reducedMotion, sfxActive, sfxPack]
   );
 
   const triggerPhoneticGlow = useCallback(
@@ -586,6 +635,7 @@ export function WordBoardScreen({
 
       if (outcome.kind === 'target') {
         const now = Date.now();
+        markPlayerActivity();
         const { nextCombo, comboBonusCoins } = computeNextCombo(
           lastFoundMsRef.current,
           now,
@@ -615,9 +665,9 @@ export function WordBoardScreen({
           launchFlyingCoinsToHud(outcome.placement.cells, comboBonusCoins);
         }
 
-        playWordFound(save.settings.soundEnabled, nextCombo);
+        playWordFound(sfxActive, nextCombo, sfxPack);
         if (nextCombo >= 3) {
-          playComboMilestone(nextCombo, save.settings.soundEnabled);
+          playComboMilestone(nextCombo, sfxActive, sfxPack);
           triggerBoardMicroShake();
         }
         emitRibbonConfetti(
@@ -627,6 +677,7 @@ export function WordBoardScreen({
         );
         launchFlyingOrbToPill(outcome.placement.cells, outcome.word, outcome.placement.color);
         triggerRecentWordPop(outcome.word, outcome.placement.cells, nextCombo);
+        setWordFoundToken((t) => t + 1);
         if (save.settings.readAloud) {
           triggerPhoneticGlow(outcome.word, true);
         }
@@ -636,6 +687,16 @@ export function WordBoardScreen({
 
         const nextFound = [...foundWords, outcome.word];
         setFoundWords(nextFound);
+        if (
+          !halfwayFiredRef.current &&
+          nextFound.length >= Math.ceil(board.placements.length / 2) &&
+          nextFound.length < board.placements.length
+        ) {
+          halfwayFiredRef.current = true;
+          lastPeekMsRef.current = now;
+          setPeekToken((t) => t + 1);
+        }
+
         showToast(
           nextCombo >= 2
             ? `${outcome.word}! x${nextCombo} Combo (+${comboBonusCoins})`
@@ -646,7 +707,7 @@ export function WordBoardScreen({
         // Final word triggers Celebratory Stage-Clear Cascade before Victory Modal!
         if (nextFound.length === board.placements.length) {
           setIsClearingCascade(true);
-          playStageClearFanfare(save.settings.soundEnabled);
+          playStageClearFanfare(sfxActive, sfxPack);
           const totalComboCoins = comboCoinsEarned + comboBonusCoins;
           const scoreBreakdown = evaluateLevelScore({
             wordsFound: nextFound.length,
@@ -669,12 +730,12 @@ export function WordBoardScreen({
             setIsClearingCascade(false);
             setIsCompleted(true);
             const isFirstClear = !save.levels[level.id]?.completed;
-            const baseCoins = level.difficulty.baseClearCoins;
+            const baseCoins = level.difficulty.baseClearCoins + 6;
             const speedCoins = scoreBreakdown.speedBonusCoins;
             const bonusCoins =
-              foundBonusWords.length * 5 +
+              foundBonusWords.length * 8 +
               (secretGoldenFound ? SECRET_GOLDEN_WORD_COINS : 0);
-            const firstClearCoins = isFirstClear ? 20 : 0;
+            const firstClearCoins = isFirstClear ? 25 : 0;
             const dailyBonusCoins =
               isDailyChallenge && !dailyAlreadyCompleted ? DAILY_BONUS_COINS : 0;
 
@@ -719,7 +780,8 @@ export function WordBoardScreen({
           }
         }
       } else if (outcome.kind === 'secret-golden') {
-        playSecretGoldenWord(save.settings.soundEnabled);
+        markPlayerActivity();
+        playSecretGoldenWord(sfxActive, sfxPack);
         triggerBoardMicroShake();
         emitRibbonConfetti(
           outcome.placement.cells,
@@ -727,6 +789,7 @@ export function WordBoardScreen({
           34
         );
         setSecretGoldenFound(true);
+        setBonusToken((t) => t + 1);
         onAwardLiveCoins(SECRET_GOLDEN_WORD_COINS);
         launchFlyingCoinsToHud(outcome.placement.cells, SECRET_GOLDEN_WORD_COINS);
         showToast(
@@ -737,17 +800,19 @@ export function WordBoardScreen({
           speakWordSafely(outcome.word, true);
         }
       } else if (outcome.kind === 'bonus') {
-        playBonusWord(save.settings.soundEnabled);
+        markPlayerActivity();
+        playBonusWord(sfxActive, sfxPack);
         emitRibbonConfetti(cells, ['#F59E0B', '#FDE047', '#38BDF8'], 18);
         setFoundBonusWords((prev) => [...prev, outcome.word]);
-        onAwardLiveCoins(5);
-        launchFlyingCoinsToHud(cells, 5);
-        showToast(`Bonus "${outcome.word}" · +5 coins`, 'bonus');
+        setBonusToken((t) => t + 1);
+        onAwardLiveCoins(8);
+        launchFlyingCoinsToHud(cells, 8);
+        showToast(`Bonus "${outcome.word}" · +8 coins`, 'bonus');
       } else if (outcome.kind === 'bonus-already-found') {
         showToast(`"${outcome.word}" already found`, 'info');
       } else if (outcome.kind === 'miss') {
         // Crisp wrong-swipe micro-shake & soft wood tap
-        playWrongSwipe(save.settings.soundEnabled);
+        playWrongSwipe(sfxActive, sfxPack);
         idCounterRef.current += 1;
         setWrongFlash({
           id: idCounterRef.current,
@@ -780,15 +845,17 @@ export function WordBoardScreen({
       launchFlyingCoinsToHud,
       launchFlyingOrbToPill,
       level,
+      markPlayerActivity,
       maxCombo,
       onAwardLiveCoins,
       onCompleteStage,
       save.levels,
       save.settings.readAloud,
       save.settings.reducedMotion,
-      save.settings.soundEnabled,
       secretGoldenFound,
       seed,
+      sfxActive,
+      sfxPack,
       showToast,
       streakPoints,
       trailStyle.particleColors,
@@ -802,6 +869,7 @@ export function WordBoardScreen({
     if (isPaused || isCompleted || isClearingCascade) return;
     const cell = getCellFromPoint(e.clientX, e.clientY);
     if (!cell) return;
+    markPlayerActivity();
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -810,7 +878,13 @@ export function WordBoardScreen({
     setDragStart(cell);
     setDragCells([cell]);
     lastStepLenRef.current = 1;
-    playTraceStep(0, save.settings.soundEnabled);
+    playTraceStep(0, sfxActive, sfxPack);
+    particleRef.current?.trailSparkle(
+      (cell.c + 0.5) / board.gridSize,
+      (cell.r + 0.5) / board.gridSize,
+      trailStyle.particleColors,
+      trailStyle.particleShape
+    );
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -821,7 +895,15 @@ export function WordBoardScreen({
     setDragCells(snapped);
     if (snapped.length !== lastStepLenRef.current) {
       lastStepLenRef.current = snapped.length;
-      playTraceStep(snapped.length - 1, save.settings.soundEnabled);
+      markPlayerActivity();
+      playTraceStep(snapped.length - 1, sfxActive, sfxPack);
+      const tip = snapped[snapped.length - 1];
+      particleRef.current?.trailSparkle(
+        (tip.c + 0.5) / board.gridSize,
+        (tip.r + 0.5) / board.gridSize,
+        trailStyle.particleColors,
+        trailStyle.particleShape
+      );
     }
   };
 
@@ -841,6 +923,7 @@ export function WordBoardScreen({
    */
   const triggerSmartHint = (preferredWord?: string) => {
     if (isPaused || isCompleted || isClearingCascade) return;
+    markPlayerActivity();
     const unfound = board.placements.filter((p) => !foundWordsSet.has(p.word));
     if (unfound.length === 0) return;
 
@@ -854,7 +937,7 @@ export function WordBoardScreen({
     // Second tap on same hinted word -> reveal second letter (Direction Peek!)
     if (activeHint && activeHint.word === target.word) {
       if (activeHint.stage === 1 && target.cells.length >= 2) {
-        playWhisperChime(save.settings.soundEnabled);
+        playWhisperChime(sfxActive, sfxPack);
         setActiveHint({
           ...activeHint,
           secondCell: target.cells[1],
@@ -877,7 +960,7 @@ export function WordBoardScreen({
       }
     }
 
-    playWhisperChime(save.settings.soundEnabled);
+    playWhisperChime(sfxActive, sfxPack);
     setHintsUsed((h) => h + 1);
     setActiveHint({
       word: target.word,
@@ -891,6 +974,7 @@ export function WordBoardScreen({
   };
 
   const handleWordChipClick = (word: string, isFound: boolean) => {
+    markPlayerActivity();
     if (save.settings.readAloud) {
       triggerPhoneticGlow(word, true);
       if (!isFound && activeHint?.word === word) {
@@ -905,7 +989,8 @@ export function WordBoardScreen({
 
   const handleReshuffleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.currentTarget.blur();
-    playUiTap(save.settings.soundEnabled);
+    markPlayerActivity();
+    playUiTap(sfxActive, sfxPack);
     reshuffle();
     showToast('Fresh live board shuffled!', 'info');
   };
@@ -939,12 +1024,8 @@ export function WordBoardScreen({
     return s;
   }, [dragCells]);
 
-  const boardBgColor = save.settings.highContrast
-    ? '#FFFFFF'
-    : paperStyle.bgOverride ?? '#FFFDF9';
-  const boardBorderColor = save.settings.highContrast
-    ? '#18181B'
-    : paperStyle.borderOverride ?? level.theme.boardBorder;
+  const boardBgColor = save.settings.highContrast ? '#FFFFFF' : chapterPaper.boardBg;
+  const boardBorderColor = save.settings.highContrast ? '#18181B' : chapterPaper.boardBorder;
 
   // Compact multi-column chip grid tailored for 10, 11, or 12 words with ZERO scroll on 360px phones
   const mobileChipGridCols =
@@ -1092,32 +1173,32 @@ export function WordBoardScreen({
         </div>
       )}
 
-      {/* 1. COMPACT SINGLE-ROW TOP HUD (~48px, ZERO OVERLAP) */}
+      {/* 1. COMPACT SINGLE-ROW TOP HUD (~52px, ZERO OVERLAP) */}
       <header
         data-testid="game-top-hud"
-        className="ww-glass-panel z-20 flex h-12 shrink-0 items-center justify-between gap-1.5 border-b px-2 sm:px-4"
+        className="ww-glass-panel z-20 flex h-13 shrink-0 items-center justify-between gap-1 border-b px-1.5 sm:gap-2 sm:px-4"
         style={{
           backgroundColor: save.settings.highContrast ? '#FFFFFF' : 'rgba(255,253,249,0.9)',
           borderColor: boardBorderColor,
         }}
       >
         {/* Left: Back + Emoji + Short Stage Title */}
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2.5">
           <button
             type="button"
             onClick={(e) => {
               e.currentTarget.blur();
-              playUiTap(save.settings.soundEnabled);
+              playUiTap(sfxActive, sfxPack);
               onBackToMap();
             }}
             aria-label="Back to Stage Map"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-black/5 transition-colors hover:bg-black/10 cursor-pointer"
+            className="inline-flex h-10 w-10 min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl bg-black/5 transition-colors hover:bg-black/10 cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           </button>
 
           <span
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-base shadow-2xs"
+            className="hidden sm:flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-base shadow-2xs"
             style={{ backgroundColor: level.theme.canvasAccent }}
             aria-hidden="true"
           >
@@ -1131,13 +1212,13 @@ export function WordBoardScreen({
             <div className="hidden sm:flex items-center gap-1.5 text-[10px] font-bold opacity-70 leading-none">
               <span className="font-mono-num">STAGE {String(level.id).padStart(2, '0')}</span>
               <span aria-hidden="true">·</span>
-              <span>{isDailyChallenge ? 'Daily Challenge' : level.tier}</span>
+              <span>{isDailyChallenge ? 'Hourly Challenge' : level.tier}</span>
             </div>
           </div>
         </div>
 
         {/* Center: Compact Progress, Timer, Combo & Coins */}
-        <div className="flex shrink-0 items-center gap-2 text-[11px] font-bold tabular-nums sm:gap-3.5 sm:text-xs">
+        <div className="flex shrink-0 items-center gap-1.5 text-[11px] font-bold tabular-nums sm:gap-3.5 sm:text-xs">
           <span data-testid="found-counter" className="inline-flex items-center gap-0.5">
             <Check className="h-3.5 w-3.5 text-[#16a34a]" aria-hidden="true" />
             <span>
@@ -1175,7 +1256,7 @@ export function WordBoardScreen({
         </div>
 
         {/* Right: Tight Utility Icons (Hint, Shuffle, Mute, Pause) */}
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
           <button
             type="button"
             data-testid="hud-hint-btn"
@@ -1191,7 +1272,7 @@ export function WordBoardScreen({
                 : `Smart Hint (${WHISPER_PEEK_COST} coins)`
             }
             aria-label="Smart Hint"
-            className="relative inline-flex h-8 w-8 items-center justify-center rounded-xl transition-colors cursor-pointer"
+            className="relative inline-flex h-10 w-10 min-h-[40px] min-w-[40px] items-center justify-center rounded-xl transition-colors cursor-pointer"
             style={{
               backgroundColor: activeHint?.stage === 1 ? '#fef3c7' : `${level.theme.accent}1a`,
               color: activeHint?.stage === 1 ? '#b45309' : level.theme.accent,
@@ -1201,7 +1282,7 @@ export function WordBoardScreen({
             {freeHintsLeft > 0 && (
               <span
                 aria-hidden="true"
-                className="absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#16a34a] text-[8px] font-extrabold text-white"
+                className="absolute right-0.5 top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#16a34a] text-[8px] font-extrabold text-white"
               >
                 1
               </span>
@@ -1213,7 +1294,7 @@ export function WordBoardScreen({
             onClick={handleReshuffleClick}
             title="Fresh Board Shuffle"
             aria-label="Fresh Board Shuffle"
-            className="hidden sm:inline-flex h-8 w-8 items-center justify-center rounded-xl bg-black/5 transition-colors hover:bg-black/10 cursor-pointer"
+            className="hidden sm:inline-flex h-10 w-10 min-h-[40px] min-w-[40px] items-center justify-center rounded-xl bg-black/5 transition-colors hover:bg-black/10 cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -1226,7 +1307,7 @@ export function WordBoardScreen({
               onToggleSound();
             }}
             aria-label={save.settings.soundEnabled ? 'Mute sound' : 'Unmute sound'}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-black/5 transition-colors hover:bg-black/10 cursor-pointer"
+            className="inline-flex h-10 w-10 min-h-[40px] min-w-[40px] items-center justify-center rounded-xl bg-black/5 transition-colors hover:bg-black/10 cursor-pointer"
           >
             {save.settings.soundEnabled ? (
               <Volume2 className="h-4 w-4" aria-hidden="true" />
@@ -1243,7 +1324,7 @@ export function WordBoardScreen({
               onPauseToggle();
             }}
             aria-label="Pause game"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#27203d] text-[#fffdf7] transition-colors hover:bg-[#382e57] cursor-pointer"
+            className="inline-flex h-10 w-10 min-h-[40px] min-w-[40px] items-center justify-center rounded-xl bg-[#27203d] text-[#fffdf7] transition-colors hover:bg-[#382e57] cursor-pointer"
           >
             <Pause className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -1320,6 +1401,27 @@ export function WordBoardScreen({
           aria-label="Word search grid"
           className="relative flex flex-1 min-h-0 w-full flex-col items-center justify-center px-2.5 py-1 md:col-span-7 md:h-full md:px-0 md:py-0 lg:col-span-8"
         >
+          {/* Compact Decorative Companion Strip on Mobile (strictly pointer-events-none, aria-hidden) */}
+          {companionsEnabled && companionId !== 'none' && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none md:hidden mb-0.5 h-11 w-full max-w-[340px] shrink-0 overflow-hidden"
+            >
+              <CompanionStage
+                companionId={companionId}
+                styleId={companionStyleId}
+                enabled={companionsEnabled}
+                reducedMotion={save.settings.reducedMotion}
+                wordFoundToken={wordFoundToken}
+                combo={combo}
+                bonusToken={bonusToken}
+                isVictory={isCompleted || isClearingCascade}
+                peekToken={peekToken}
+                compact
+              />
+            </div>
+          )}
+
           {/* Floating Live Traced Word / Toast Overlay (zero layout height) */}
           {(livePreviewWord || toast) && (
             <div className="pointer-events-none absolute top-1.5 left-1/2 z-30 -translate-x-1/2">
@@ -1327,7 +1429,10 @@ export function WordBoardScreen({
                 <div
                   data-testid="live-trace-word"
                   className="rounded-xl px-3 py-0.5 text-xs font-extrabold tracking-widest text-white shadow-md whitespace-nowrap"
-                  style={{ backgroundColor: trailStyle.activeStroke }}
+                  style={{
+                    background: `linear-gradient(90deg, ${trailStyle.activeStroke}, ${trailStyle.secondaryStroke})`,
+                    textShadow: '0 1px 2px rgba(0,0,0,0.35)',
+                  }}
                 >
                   {livePreviewWord}
                 </div>
@@ -1434,6 +1539,57 @@ export function WordBoardScreen({
                   className="pointer-events-none absolute inset-0 z-10 h-full w-full"
                   style={{ isolation: 'isolate' }}
                 >
+                  <defs>
+                    <filter
+                      id={`${trailSvgId}-glow`}
+                      x="-25%"
+                      y="-25%"
+                      width="150%"
+                      height="150%"
+                    >
+                      <feGaussianBlur
+                        stdDeviation={Math.max(3, trailStyle.glowBlur * 0.48)}
+                        result="blur"
+                      />
+                    </filter>
+                    {dragCells.length >= 2 && (
+                      <linearGradient
+                        id={`${trailSvgId}-grad`}
+                        gradientUnits="userSpaceOnUse"
+                        x1={cellCenter(dragCells[0]).x}
+                        y1={cellCenter(dragCells[0]).y}
+                        x2={cellCenter(dragCells[dragCells.length - 1]).x}
+                        y2={cellCenter(dragCells[dragCells.length - 1]).y}
+                      >
+                        {trailStyle.ribbonMode === 'rainbow' ? (
+                          <>
+                            <stop offset="0%" stopColor={trailStyle.particleColors[0] ?? trailStyle.activeStroke} />
+                            <stop offset="30%" stopColor={trailStyle.particleColors[1] ?? trailStyle.secondaryStroke} />
+                            <stop offset="62%" stopColor={trailStyle.particleColors[2] ?? trailStyle.secondaryStroke} />
+                            <stop offset="100%" stopColor={trailStyle.particleColors[3] ?? trailStyle.activeStroke} />
+                          </>
+                        ) : trailStyle.ribbonMode === 'comet' ? (
+                          <>
+                            <stop offset="0%" stopColor={trailStyle.activeStroke} stopOpacity="0.45" />
+                            <stop offset="68%" stopColor={trailStyle.secondaryStroke} stopOpacity="0.9" />
+                            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.95" />
+                          </>
+                        ) : trailStyle.ribbonMode === 'neon' ? (
+                          <>
+                            <stop offset="0%" stopColor={trailStyle.activeStroke} />
+                            <stop offset="50%" stopColor={trailStyle.secondaryStroke} />
+                            <stop offset="100%" stopColor={trailStyle.activeStroke} />
+                          </>
+                        ) : (
+                          <>
+                            <stop offset="0%" stopColor={trailStyle.activeStroke} />
+                            <stop offset="100%" stopColor={trailStyle.secondaryStroke} />
+                          </>
+                        )}
+                      </linearGradient>
+                    )}
+                  </defs>
+
                   {/* Persistent Found Target Word Watercolor Pills */}
                   {board.placements
                     .filter((p) => foundWordsSet.has(p.word))
@@ -1508,42 +1664,76 @@ export function WordBoardScreen({
                     </g>
                   )}
 
-                  {/* Active Tactile Magnetic Drag Ribbon */}
+                  {/* Active Upgraded Layered Drag Ribbon */}
                   {dragCells.length > 0 && (
                     <g>
                       {dragCells.length === 1 ? (
-                        <circle
-                          cx={cellCenter(dragCells[0]).x}
-                          cy={cellCenter(dragCells[0]).y}
-                          r={ribbonStrokeWidth * 0.5}
-                          fill={trailStyle.activeStroke}
-                          fillOpacity={useCustomTileSkin && tileSkin.isDark ? 0.6 : 0.42}
-                        />
+                        <>
+                          <circle
+                            cx={cellCenter(dragCells[0]).x}
+                            cy={cellCenter(dragCells[0]).y}
+                            r={ribbonStrokeWidth * 0.62}
+                            fill={trailStyle.secondaryStroke}
+                            fillOpacity={0.32}
+                            filter={`url(#${trailSvgId}-glow)`}
+                          />
+                          <circle
+                            cx={cellCenter(dragCells[0]).x}
+                            cy={cellCenter(dragCells[0]).y}
+                            r={ribbonStrokeWidth * 0.5}
+                            fill={trailStyle.activeStroke}
+                            fillOpacity={useCustomTileSkin && tileSkin.isDark ? 0.62 : 0.44}
+                          />
+                        </>
                       ) : (
                         <>
+                          {/* Outer soft glow bloom */}
                           <line
                             x1={cellCenter(dragCells[0]).x}
                             y1={cellCenter(dragCells[0]).y}
                             x2={cellCenter(dragCells[dragCells.length - 1]).x}
                             y2={cellCenter(dragCells[dragCells.length - 1]).y}
-                            stroke={trailStyle.activeStroke}
-                            strokeOpacity={0.22}
-                            strokeWidth={ribbonStrokeWidth * 1.2}
+                            stroke={trailStyle.secondaryStroke}
+                            strokeOpacity={0.42}
+                            strokeWidth={ribbonStrokeWidth * 1.32}
                             strokeLinecap="round"
+                            filter={`url(#${trailSvgId}-glow)`}
                           />
+                          {/* Core gradient/layered ribbon */}
                           <line
                             x1={cellCenter(dragCells[0]).x}
                             y1={cellCenter(dragCells[0]).y}
                             x2={cellCenter(dragCells[dragCells.length - 1]).x}
                             y2={cellCenter(dragCells[dragCells.length - 1]).y}
-                            stroke={trailStyle.activeStroke}
-                            strokeOpacity={useCustomTileSkin && tileSkin.isDark ? 0.68 : 0.48}
+                            stroke={`url(#${trailSvgId}-grad)`}
+                            strokeOpacity={useCustomTileSkin && tileSkin.isDark ? 0.72 : 0.54}
                             strokeWidth={ribbonStrokeWidth}
                             strokeLinecap="round"
                             style={{
                               mixBlendMode:
                                 useCustomTileSkin && tileSkin.isDark ? 'screen' : 'multiply',
                             }}
+                          />
+                          {/* Inner crisp highlight filament */}
+                          <line
+                            x1={cellCenter(dragCells[0]).x}
+                            y1={cellCenter(dragCells[0]).y}
+                            x2={cellCenter(dragCells[dragCells.length - 1]).x}
+                            y2={cellCenter(dragCells[dragCells.length - 1]).y}
+                            stroke="#FFFFFF"
+                            strokeOpacity={trailStyle.ribbonMode === 'neon' ? 0.42 : 0.28}
+                            strokeWidth={Math.max(8, ribbonStrokeWidth * 0.24)}
+                            strokeLinecap="round"
+                          />
+                          {/* Subtle leading-tip halo */}
+                          <circle
+                            cx={cellCenter(dragCells[dragCells.length - 1]).x}
+                            cy={cellCenter(dragCells[dragCells.length - 1]).y}
+                            r={ribbonStrokeWidth * 0.54}
+                            fill="none"
+                            stroke={trailStyle.secondaryStroke}
+                            strokeOpacity={0.78}
+                            strokeWidth={Math.max(5, ribbonStrokeWidth * 0.12)}
                           />
                         </>
                       )}
@@ -1660,6 +1850,29 @@ export function WordBoardScreen({
           data-testid="desktop-words-panel"
           className="hidden md:col-span-5 md:flex md:h-full md:min-h-0 md:flex-col md:justify-center md:gap-2.5 md:overflow-y-auto lg:col-span-4"
         >
+          {/* Decorative Companion Diorama perched atop the Desktop Side Panel */}
+          {companionsEnabled && companionId !== 'none' && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none ww-parchment-card h-[72px] w-full shrink-0 overflow-hidden rounded-2xl border"
+              style={{
+                backgroundColor: save.settings.highContrast ? '#FFFFFF' : chapterPaper.cellTint,
+                borderColor: boardBorderColor,
+              }}
+            >
+              <CompanionStage
+                companionId={companionId}
+                styleId={companionStyleId}
+                enabled={companionsEnabled}
+                reducedMotion={save.settings.reducedMotion}
+                wordFoundToken={wordFoundToken}
+                combo={combo}
+                bonusToken={bonusToken}
+                isVictory={isCompleted || isClearingCascade}
+                peekToken={peekToken}
+              />
+            </div>
+          )}
           {/* Words to Find Card (all words visible simultaneously, zero scroll) */}
           <div
             className="ww-parchment-card rounded-3xl border p-3.5"

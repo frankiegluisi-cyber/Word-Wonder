@@ -6,6 +6,7 @@ import {
   Coins,
   Copy,
   Map,
+  Music,
   Pin,
   Play,
   RefreshCw,
@@ -13,24 +14,46 @@ import {
   Share2,
   ShoppingBag,
   Sparkles,
+  Square,
   Star,
   Trophy,
   Unlock,
   Volume2,
   X,
 } from 'lucide-react';
-import { playStarPop, playThreeStarTriumph } from '../game/audio';
+import {
+  playStarPop,
+  playThreeStarTriumph,
+  previewMusicTrack,
+  previewSfxPack,
+  stopMusicPreview,
+} from '../game/audio';
 import { formatShareCode, parseShareCode } from '../game/daily';
 import { formatDuration } from '../game/difficulty';
 import { LEVELS, getLevelById } from '../game/levels';
 import {
+  ACTIVE_SHOP_TABS,
   getAffordableUnownedItems,
   SHOP_ITEMS,
   STICKERS,
   TILE_SKINS,
+  TRAIL_STYLES,
   VICTORY_EFFECTS,
 } from '../game/shop';
-import { GameSettings, SaveStateV2, TileSkinId, VictoryEffectId } from '../game/types';
+import {
+  ActiveShopTabKind,
+  CompanionId,
+  CompanionStyleId,
+  GameSettings,
+  MusicTrackId,
+  SaveStateV2,
+  SfxPackId,
+  ShopItem,
+  TileSkinId,
+  TrailStyleId,
+  VictoryEffectId,
+} from '../game/types';
+import { CompanionMiniPreview } from './CompanionStage';
 import { StageCompletionPayload } from './WordBoardScreen';
 
 export function ModalFrame({
@@ -146,7 +169,7 @@ export function ModalFrame({
               type="button"
               onClick={onClose}
               aria-label={`Close ${title}`}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black/5 text-[#383247] hover:bg-black/10 cursor-pointer"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-black/5 text-[#383247] hover:bg-black/10 cursor-pointer"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -174,6 +197,10 @@ export function PauseModal({
   onBackToMap: () => void;
 }) {
   const level = getLevelById(levelId);
+  const musicOn = settings.soundEnabled && (settings.musicEnabled ?? true);
+  const sfxOn = settings.soundEnabled && (settings.sfxEnabled ?? true);
+  const companionsOn = settings.companionsEnabled ?? true;
+
   return (
     <ModalFrame
       title="Paused"
@@ -185,7 +212,7 @@ export function PauseModal({
         <button
           type="button"
           onClick={onResume}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#27203d] px-5 py-3 text-sm font-bold text-[#fffdf7] hover:bg-[#382e57] cursor-pointer"
+          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-[#27203d] px-5 py-3 text-sm font-bold text-[#fffdf7] hover:bg-[#382e57] cursor-pointer"
         >
           <Play className="h-4 w-4 fill-current" aria-hidden="true" />
           <span>Resume Stage</span>
@@ -223,6 +250,57 @@ export function PauseModal({
 
           <label className="flex items-center justify-between gap-2 text-xs font-bold text-[#3b344c] cursor-pointer">
             <span className="inline-flex items-center gap-1.5">
+              <Music className="h-3.5 w-3.5 text-[#0284c7]" aria-hidden="true" />
+              <span>Background Music</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={musicOn}
+              onChange={(e) =>
+                onChangeSetting(
+                  e.target.checked
+                    ? { soundEnabled: true, musicEnabled: true }
+                    : { musicEnabled: false }
+                )
+              }
+              className="h-4 w-4 accent-[#27203d] cursor-pointer"
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-2 text-xs font-bold text-[#3b344c] cursor-pointer">
+            <span className="inline-flex items-center gap-1.5">
+              <Volume2 className="h-3.5 w-3.5 text-[#d97706]" aria-hidden="true" />
+              <span>Sound Effects</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={sfxOn}
+              onChange={(e) =>
+                onChangeSetting(
+                  e.target.checked
+                    ? { soundEnabled: true, sfxEnabled: true }
+                    : { sfxEnabled: false }
+                )
+              }
+              className="h-4 w-4 accent-[#27203d] cursor-pointer"
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-2 text-xs font-bold text-[#3b344c] cursor-pointer">
+            <span className="inline-flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-[#ec4899]" aria-hidden="true" />
+              <span>Board Companions</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={companionsOn}
+              onChange={(e) => onChangeSetting({ companionsEnabled: e.target.checked })}
+              className="h-4 w-4 accent-[#27203d] cursor-pointer"
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-2 text-xs font-bold text-[#3b344c] cursor-pointer">
+            <span className="inline-flex items-center gap-1.5">
               <Volume2 className="h-3.5 w-3.5 text-[#6d48c7]" aria-hidden="true" />
               <span>Read-Aloud Words</span>
             </span>
@@ -248,7 +326,7 @@ export function PauseModal({
         <button
           type="button"
           onClick={onFreshShuffle}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#f3eee3] px-5 py-2.5 text-sm font-bold text-[#27203d] hover:bg-[#e8e0d0] cursor-pointer"
+          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-[#f3eee3] px-5 py-2.5 text-sm font-bold text-[#27203d] hover:bg-[#e8e0d0] cursor-pointer"
         >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
           <span>Fresh Board Shuffle</span>
@@ -256,7 +334,7 @@ export function PauseModal({
         <button
           type="button"
           onClick={onBackToMap}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[#ded6c6] bg-white px-5 py-2.5 text-sm font-bold text-[#3f384f] hover:bg-[#f7f4ec] cursor-pointer"
+          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-[#ded6c6] bg-white px-5 py-2.5 text-sm font-bold text-[#3f384f] hover:bg-[#f7f4ec] cursor-pointer"
         >
           <Map className="h-4 w-4" aria-hidden="true" />
           <span>Return to Stage Map</span>
@@ -389,11 +467,35 @@ export function SeedShareModal({
   );
 }
 
+function getShopItemKindLabel(kind: ShopItem['kind']): string {
+  switch (kind) {
+    case 'trail':
+      return 'Trail';
+    case 'paper':
+      return 'Board Paper';
+    case 'tile':
+      return 'Tile Skin';
+    case 'fx':
+      return 'Victory FX';
+    case 'sticker':
+      return 'Sticker';
+    case 'companion':
+      return 'Companion';
+    case 'companion-style':
+      return 'Companion Style';
+    case 'music':
+      return 'Music';
+    case 'sfx':
+      return 'SFX Pack';
+  }
+}
+
 export function VictoryModal({
   save,
   result,
   newlyUnlockedStickers,
   soundEnabled,
+  sfxPack = 'storybook-chime',
   reducedMotion,
   onNextStage,
   onReplayFresh,
@@ -405,6 +507,7 @@ export function VictoryModal({
   result: StageCompletionPayload;
   newlyUnlockedStickers: string[];
   soundEnabled: boolean;
+  sfxPack?: SfxPackId;
   reducedMotion: boolean;
   onNextStage: () => void;
   onReplayFresh: () => void;
@@ -432,19 +535,19 @@ export function VictoryModal({
     for (let s = 1 as 1 | 2 | 3; s <= result.stars; s = (s + 1) as 1 | 2 | 3) {
       const starIdx = s;
       const delay = reducedMotion ? (starIdx - 1) * 40 : 110 + (starIdx - 1) * 165;
-      timers.push(window.setTimeout(() => playStarPop(starIdx, soundEnabled), delay));
+      timers.push(window.setTimeout(() => playStarPop(starIdx, soundEnabled, sfxPack), delay));
       if (starIdx === 3) break;
     }
     if (result.stars === 3) {
       timers.push(
         window.setTimeout(
-          () => playThreeStarTriumph(soundEnabled),
+          () => playThreeStarTriumph(soundEnabled, sfxPack),
           reducedMotion ? 160 : 540
         )
       );
     }
     return () => timers.forEach((t) => window.clearTimeout(t));
-  }, [result.stars, soundEnabled, reducedMotion]);
+  }, [result.stars, soundEnabled, sfxPack, reducedMotion]);
 
   const medalStyles: Record<
     StageCompletionPayload['speedTier'],
@@ -486,7 +589,7 @@ export function VictoryModal({
   return (
     <ModalFrame
       title={`Stage ${level.id} Complete!`}
-      subtitle={`${level.icon} ${level.title}${result.isDailyChallenge ? ' · Daily Challenge' : ''}`}
+      subtitle={`${level.icon} ${level.title}${result.isDailyChallenge ? ' · Hourly Challenge' : ''}`}
       maxWidth="max-w-md"
     >
       {/* Stars + Animated Medal Stamp */}
@@ -668,23 +771,12 @@ export function VictoryModal({
                 Ready to unlock:{' '}
                 <span className="text-[#b45309]">{spotlightItem.name}</span>{' '}
                 <span className="text-[11px] font-semibold text-[#6b5c49]">
-                  (
-                  {spotlightItem.kind === 'trail'
-                    ? 'Trail'
-                    : spotlightItem.kind === 'paper'
-                    ? 'Board Paper'
-                    : spotlightItem.kind === 'tile'
-                    ? 'Tile Skin'
-                    : spotlightItem.kind === 'fx'
-                    ? 'Victory FX'
-                    : 'Sticker'}
-                  {' · '}
-                  {spotlightItem.price} coins)
+                  ({getShopItemKindLabel(spotlightItem.kind)} · {spotlightItem.price} coins)
                 </span>
               </div>
             ) : (
               <div className="truncate text-xs font-semibold text-[#615a52]">
-                Keep earning coins for trails, tile skins, victory FX &amp; stickers!
+                Keep earning coins for trails, tile skins, victory FX, companions, music &amp; SFX!
               </div>
             )}
           </div>
@@ -693,7 +785,7 @@ export function VictoryModal({
           type="button"
           data-testid="victory-visit-shop-btn"
           onClick={onOpenShop}
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+          className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
             spotlightItem
               ? 'bg-[#d98a16] text-white hover:bg-[#bd750f]'
               : 'bg-[#27203d] text-white hover:bg-[#382e57]'
@@ -729,7 +821,7 @@ export function VictoryModal({
             type="button"
             data-start="true"
             onClick={onNextStage}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#27203d] px-5 py-3 text-sm font-bold text-[#fffdf7] hover:bg-[#382e57] cursor-pointer"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-[#27203d] px-5 py-3 text-sm font-bold text-[#fffdf7] hover:bg-[#382e57] cursor-pointer"
           >
             <span>Next Stage (Stage {result.levelId + 1})</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -740,7 +832,7 @@ export function VictoryModal({
             type="button"
             data-testid="victory-leaderboard-btn"
             onClick={onOpenLeaderboard}
-            className="inline-flex items-center justify-center gap-1 rounded-2xl bg-[#fef3c7] px-2 py-2.5 text-xs font-bold text-[#92400e] hover:bg-[#fde68a] cursor-pointer"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-2xl bg-[#fef3c7] px-2 py-2.5 text-xs font-bold text-[#92400e] hover:bg-[#fde68a] cursor-pointer"
           >
             <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Ranks</span>
@@ -748,7 +840,7 @@ export function VictoryModal({
           <button
             type="button"
             onClick={handleCopyWinCode}
-            className="inline-flex items-center justify-center gap-1 rounded-2xl bg-[#f3eee3] px-2 py-2.5 text-xs font-bold text-[#27203d] hover:bg-[#e8e0d0] cursor-pointer"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-2xl bg-[#f3eee3] px-2 py-2.5 text-xs font-bold text-[#27203d] hover:bg-[#e8e0d0] cursor-pointer"
           >
             <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{copiedCode ? 'Copied!' : 'Share'}</span>
@@ -756,7 +848,7 @@ export function VictoryModal({
           <button
             type="button"
             onClick={onReplayFresh}
-            className="inline-flex items-center justify-center gap-1 rounded-2xl bg-[#f3eee3] px-2 py-2.5 text-xs font-bold text-[#27203d] hover:bg-[#e8e0d0] cursor-pointer"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-2xl bg-[#f3eee3] px-2 py-2.5 text-xs font-bold text-[#27203d] hover:bg-[#e8e0d0] cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Shuffle</span>
@@ -764,7 +856,7 @@ export function VictoryModal({
           <button
             type="button"
             onClick={onBackToMap}
-            className="inline-flex items-center justify-center gap-1 rounded-2xl border border-[#ded6c6] bg-white px-2 py-2.5 text-xs font-bold text-[#3f384f] hover:bg-[#f7f4ec] cursor-pointer"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-2xl border border-[#ded6c6] bg-white px-2 py-2.5 text-xs font-bold text-[#3f384f] hover:bg-[#f7f4ec] cursor-pointer"
           >
             <Map className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Map</span>
@@ -775,6 +867,15 @@ export function VictoryModal({
   );
 }
 
+const SHOP_TAB_LABELS: Record<ActiveShopTabKind, string> = {
+  trail: 'Trails',
+  tile: 'Tile Skins',
+  fx: 'Victory FX',
+  companion: 'Companions',
+  music: 'Music',
+  sfx: 'SFX',
+};
+
 export function CoinShopModal({
   save,
   onBuyOrEquip,
@@ -784,44 +885,90 @@ export function CoinShopModal({
   onBuyOrEquip: (itemId: string) => void;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<'trail' | 'paper' | 'tile' | 'fx' | 'sticker'>('trail');
-  const items = SHOP_ITEMS.filter((i) => i.kind === tab);
+  const [tab, setTab] = useState<ActiveShopTabKind>('trail');
+  const [previewingTrack, setPreviewingTrack] = useState<MusicTrackId | null>(null);
+  const previewTimerRef = useRef<number | null>(null);
 
-  const renderSwatch = (item: (typeof SHOP_ITEMS)[number]) => {
-    const stickerObj = item.stickerId
-      ? STICKERS.find((s) => s.id === item.stickerId)
-      : null;
-
-    if (stickerObj) {
-      return (
-        <div
-          className="flex h-12 w-14 shrink-0 items-center justify-center rounded-xl border text-2xl"
-          style={{
-            backgroundColor: item.previewColor,
-            borderColor: item.secondaryColor,
-          }}
-          aria-hidden="true"
-        >
-          {stickerObj.emoji}
-        </div>
-      );
+  const clearPreviewTimer = () => {
+    if (previewTimerRef.current !== null) {
+      window.clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
     }
+  };
 
-    if (item.kind === 'trail') {
+  useEffect(() => {
+    return () => {
+      clearPreviewTimer();
+      stopMusicPreview();
+    };
+  }, []);
+
+  const handleCloseShop = () => {
+    clearPreviewTimer();
+    stopMusicPreview();
+    setPreviewingTrack(null);
+    onClose();
+  };
+
+  const handleToggleMusicPreview = (trackId: MusicTrackId) => {
+    clearPreviewTimer();
+    if (previewingTrack === trackId) {
+      stopMusicPreview();
+      setPreviewingTrack(null);
+      return;
+    }
+    previewMusicTrack(trackId);
+    setPreviewingTrack(trackId);
+    previewTimerRef.current = window.setTimeout(() => {
+      previewTimerRef.current = null;
+      setPreviewingTrack(null);
+    }, 4600);
+  };
+
+  const primaryItems = SHOP_ITEMS.filter((i) => i.kind === tab);
+  const companionStyleItems = SHOP_ITEMS.filter((i) => i.kind === 'companion-style');
+
+  const renderSwatch = (item: ShopItem) => {
+    if (item.kind === 'trail' && item.styleId && item.styleId in TRAIL_STYLES) {
+      const style = TRAIL_STYLES[item.styleId as TrailStyleId];
+      const gradBg =
+        style.ribbonMode === 'rainbow'
+          ? `linear-gradient(90deg, ${style.particleColors.slice(0, 4).join(', ')})`
+          : style.ribbonMode === 'comet'
+          ? `linear-gradient(90deg, ${style.activeStroke}, ${style.secondaryStroke}, #FFFFFF)`
+          : `linear-gradient(90deg, ${style.activeStroke}, ${style.secondaryStroke})`;
       return (
         <div
-          className="relative flex h-12 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border"
+          className="relative flex h-14 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border"
           style={{
-            backgroundColor: `${item.previewColor}18`,
+            backgroundColor: style.ribbonMode === 'comet' ? '#171B3A' : `${item.previewColor}18`,
             borderColor: item.secondaryColor,
           }}
           aria-hidden="true"
         >
           <span
-            className="ww-preview-trail-drift h-3 w-10 rounded-full"
+            className="ww-preview-trail-drift h-3.5 w-11 rounded-full"
             style={{
-              background: `linear-gradient(90deg, ${item.secondaryColor}, ${item.previewColor})`,
-              boxShadow: `0 0 10px ${item.previewColor}88`,
+              background: gradBg,
+              boxShadow: `0 0 ${Math.round(style.glowBlur * 0.8)}px ${style.secondaryStroke}`,
+            }}
+          />
+          <span
+            className="ww-preview-trail-sparkle absolute top-2 left-3 h-1.5 w-1.5 rounded-full"
+            style={{ backgroundColor: style.particleColors[0] ?? style.secondaryStroke }}
+          />
+          <span
+            className="ww-preview-trail-sparkle absolute bottom-2 right-3 h-1.5 w-1.5 rounded-full"
+            style={{
+              animationDelay: '0.45s',
+              backgroundColor: style.particleColors[2] ?? '#FFFFFF',
+            }}
+          />
+          <span
+            className="ww-preview-trail-sparkle absolute top-2.5 right-4 h-1 w-1 rounded-full"
+            style={{
+              animationDelay: '0.85s',
+              backgroundColor: style.particleColors[1] ?? style.activeStroke,
             }}
           />
         </div>
@@ -832,7 +979,7 @@ export function CoinShopModal({
       const skin = TILE_SKINS[item.styleId as TileSkinId];
       return (
         <div
-          className="flex h-12 w-14 shrink-0 items-center justify-center gap-0.5 rounded-xl border px-1"
+          className="flex h-14 w-16 shrink-0 items-center justify-center gap-0.5 rounded-xl border px-1"
           style={{
             backgroundColor: skin.isDark ? '#121024' : '#FAF6ED',
             borderColor: item.secondaryColor,
@@ -874,7 +1021,7 @@ export function CoinShopModal({
           : 'ww-preview-fx-petal';
       return (
         <div
-          className="relative flex h-12 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border"
+          className="relative flex h-14 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border"
           style={{
             backgroundColor: fx.id === 'comet-rain' ? '#171C3A' : item.previewColor,
             borderColor: item.secondaryColor,
@@ -955,9 +1102,76 @@ export function CoinShopModal({
       );
     }
 
+    if (item.kind === 'companion' && item.styleId) {
+      return (
+        <div className="h-14 w-16 shrink-0 overflow-hidden rounded-xl" aria-hidden="true">
+          <CompanionMiniPreview
+            companionId={item.styleId as CompanionId}
+            styleId={save.equippedCompanionStyle ?? 'theme-igloo'}
+          />
+        </div>
+      );
+    }
+
+    if (item.kind === 'companion-style' && item.styleId) {
+      const previewCompanion =
+        save.equippedCompanion && save.equippedCompanion !== 'none'
+          ? save.equippedCompanion
+          : 'penguins-duo';
+      return (
+        <div className="h-14 w-16 shrink-0 overflow-hidden rounded-xl" aria-hidden="true">
+          <CompanionMiniPreview
+            companionId={previewCompanion}
+            styleId={item.styleId as CompanionStyleId}
+          />
+        </div>
+      );
+    }
+
+    if (item.kind === 'music') {
+      const isPlaying = previewingTrack === item.styleId;
+      return (
+        <div
+          className="flex h-14 w-16 shrink-0 items-end justify-center gap-1 rounded-xl border pb-3"
+          style={{
+            backgroundColor: `${item.previewColor}28`,
+            borderColor: item.secondaryColor,
+          }}
+          aria-hidden="true"
+        >
+          {[0, 0.18, 0.34, 0.12].map((delay, i) => (
+            <span
+              key={i}
+              className={`w-2 rounded-t-sm ${isPlaying ? 'ww-preview-eq-bar' : ''}`}
+              style={{
+                height: `${14 + ((i * 7) % 14)}px`,
+                backgroundColor: i % 2 === 0 ? item.previewColor : item.secondaryColor,
+                animationDelay: `${delay}s`,
+              }}
+            />
+          ))}
+        </div>
+      );
+    }
+
+    if (item.kind === 'sfx') {
+      return (
+        <div
+          className="flex h-14 w-16 shrink-0 items-center justify-center rounded-xl border"
+          style={{
+            backgroundColor: `${item.previewColor}24`,
+            borderColor: item.secondaryColor,
+          }}
+          aria-hidden="true"
+        >
+          <Volume2 className="h-6 w-6" style={{ color: item.previewColor }} />
+        </div>
+      );
+    }
+
     return (
       <div
-        className="flex h-12 w-14 shrink-0 items-center justify-center rounded-xl border text-2xl"
+        className="flex h-14 w-16 shrink-0 items-center justify-center rounded-xl border text-2xl"
         style={{
           backgroundColor: item.previewColor,
           borderColor: item.secondaryColor,
@@ -969,11 +1183,117 @@ export function CoinShopModal({
     );
   };
 
+  const renderShopCard = (item: ShopItem) => {
+    const owned = save.ownedItems.includes(item.id);
+    const equipped =
+      (item.kind === 'trail' && save.equippedTrail === item.styleId) ||
+      (item.kind === 'tile' && (save.equippedTileSkin ?? 'classic-ink') === item.styleId) ||
+      (item.kind === 'fx' &&
+        (save.equippedVictoryFx ?? 'storybook-confetti') === item.styleId) ||
+      (item.kind === 'companion' &&
+        (save.equippedCompanion ?? 'penguins-duo') === item.styleId) ||
+      (item.kind === 'companion-style' &&
+        (save.equippedCompanionStyle ?? 'theme-igloo') === item.styleId) ||
+      (item.kind === 'music' && (save.equippedMusic ?? 'cozy-acoustic') === item.styleId) ||
+      (item.kind === 'sfx' && (save.equippedSfxPack ?? 'storybook-chime') === item.styleId);
+    const canAfford = save.coins >= item.price;
+    const isMusicPreviewing = item.kind === 'music' && previewingTrack === item.styleId;
+
+    return (
+      <div
+        key={item.id}
+        data-testid={`shop-item-${item.id}`}
+        className="flex flex-col justify-between rounded-2xl border border-[#e6dfd2] bg-white p-4"
+      >
+        <div className="flex items-start gap-3">
+          {renderSwatch(item)}
+          <div className="min-w-0">
+            <h3 className="font-bold text-sm text-[#1e1a2e]">{item.name}</h3>
+            <p className="mt-0.5 text-xs leading-relaxed text-[#655e55]">
+              {item.description}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-bold text-[#7c6a52] tabular-nums">
+            {owned ? 'Owned' : `${item.price} coins`}
+          </span>
+
+          <div className="flex items-center gap-1.5">
+            {item.kind === 'music' && item.styleId && (
+              <button
+                type="button"
+                data-testid={`preview-music-${item.styleId}`}
+                onClick={() => handleToggleMusicPreview(item.styleId as MusicTrackId)}
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold ring-1 transition-colors cursor-pointer ${
+                  isMusicPreviewing
+                    ? 'bg-[#e0f2fe] text-[#0369a1] ring-[#7dd3fc]'
+                    : 'bg-[#f7f4ec] text-[#27203d] ring-[#ded6c6] hover:bg-[#efeae0]'
+                }`}
+              >
+                {isMusicPreviewing ? (
+                  <>
+                    <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                    <span>Stop</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+                    <span>Preview</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            {item.kind === 'sfx' && item.styleId && (
+              <button
+                type="button"
+                data-testid={`preview-sfx-${item.styleId}`}
+                onClick={() => previewSfxPack(item.styleId as SfxPackId)}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#f7f4ec] px-3 py-2 text-xs font-bold text-[#27203d] ring-1 ring-[#ded6c6] hover:bg-[#efeae0] cursor-pointer"
+              >
+                <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Preview</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={!owned && !canAfford}
+              onClick={() => onBuyOrEquip(item.id)}
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
+                equipped
+                  ? 'bg-[#dcfce7] text-[#166534] cursor-default'
+                  : owned
+                  ? 'bg-[#27203d] text-white hover:bg-[#382e57] cursor-pointer'
+                  : canAfford
+                  ? 'bg-[#d98a16] text-white hover:bg-[#bd750f] cursor-pointer'
+                  : 'bg-[#ebe6dc] text-[#8d857b] cursor-not-allowed'
+              }`}
+            >
+              {equipped ? (
+                <>
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Equipped</span>
+                </>
+              ) : owned ? (
+                <span>Equip</span>
+              ) : (
+                <span>Unlock · {item.price}</span>
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <ModalFrame
       title="Wonder Coin Shop"
-      subtitle={`Spend coins earned across all ${LEVELS.length} stages on trails, papers, tile skins, victory FX & stickers.`}
-      onClose={onClose}
+      subtitle={`Spend coins earned across all ${LEVELS.length} stages on trails, tile skins, victory FX, companions, music & SFX.`}
+      onClose={handleCloseShop}
       maxWidth="max-w-2xl"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -982,98 +1302,67 @@ export function CoinShopModal({
           aria-label="Shop categories"
           className="flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto rounded-xl bg-[#efeae0] p-1"
         >
-          {[
-            { id: 'trail' as const, label: 'Trails' },
-            { id: 'paper' as const, label: 'Papers' },
-            { id: 'tile' as const, label: 'Tile Skins' },
-            { id: 'fx' as const, label: 'Victory FX' },
-            { id: 'sticker' as const, label: 'Stickers' },
-          ].map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              data-testid={`shop-tab-${t.id}`}
-              onClick={() => setTab(t.id)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer ${
-                tab === t.id ? 'bg-white text-[#1e1a2e] shadow-xs' : 'text-[#625b52]'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+          {ACTIVE_SHOP_TABS.map((tabId) => {
+            const selected = tab === tabId;
+            return (
+              <button
+                key={tabId}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                data-testid={`shop-tab-${tabId}`}
+                onClick={(e) => {
+                  setTab(tabId);
+                  if (tabId !== 'music') {
+                    clearPreviewTimer();
+                    stopMusicPreview();
+                    setPreviewingTrack(null);
+                  }
+                  e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                }}
+                className={`relative min-h-[44px] rounded-lg px-3 py-2 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  selected
+                    ? 'bg-white text-[#1e1a2e] shadow-xs after:absolute after:inset-x-2.5 after:bottom-1 after:border-b-2 after:border-[#d98a16]'
+                    : 'text-[#625b52] hover:text-[#1e1a2e]'
+                }`}
+              >
+                {SHOP_TAB_LABELS[tabId]}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#fef6e4] px-3.5 py-1.5 text-sm font-bold text-[#9a5508] tabular-nums">
+        <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#fef6e4] px-3.5 py-2 text-sm font-bold text-[#9a5508] tabular-nums">
           <Coins className="h-4 w-4 text-[#d98a16]" aria-hidden="true" />
           <span>{save.coins} coins</span>
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {items.map((item) => {
-          const owned = save.ownedItems.includes(item.id);
-          const equipped =
-            (item.kind === 'trail' && save.equippedTrail === item.styleId) ||
-            (item.kind === 'paper' && save.equippedPaper === item.styleId) ||
-            (item.kind === 'tile' &&
-              (save.equippedTileSkin ?? 'classic-ink') === item.styleId) ||
-            (item.kind === 'fx' &&
-              (save.equippedVictoryFx ?? 'storybook-confetti') === item.styleId) ||
-            (item.kind === 'sticker' && save.pinnedStickerId === item.stickerId);
-          const canAfford = save.coins >= item.price;
-
-          return (
-            <div
-              key={item.id}
-              data-testid={`shop-item-${item.id}`}
-              className="flex flex-col justify-between rounded-2xl border border-[#e6dfd2] bg-white p-4"
-            >
-              <div className="flex items-start gap-3">
-                {renderSwatch(item)}
-                <div className="min-w-0">
-                  <h3 className="font-bold text-sm text-[#1e1a2e]">{item.name}</h3>
-                  <p className="mt-0.5 text-xs leading-relaxed text-[#655e55]">
-                    {item.description}
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-4 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#7c6a52] tabular-nums">
-                  {owned ? 'Owned' : `${item.price} coins`}
-                </span>
-                <button
-                  type="button"
-                  disabled={!owned && !canAfford}
-                  onClick={() => onBuyOrEquip(item.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
-                    equipped
-                      ? 'bg-[#dcfce7] text-[#166534] cursor-default'
-                      : owned
-                      ? 'bg-[#27203d] text-white hover:bg-[#382e57] cursor-pointer'
-                      : canAfford
-                      ? 'bg-[#d98a16] text-white hover:bg-[#bd750f] cursor-pointer'
-                      : 'bg-[#ebe6dc] text-[#8d857b] cursor-not-allowed'
-                  }`}
-                >
-                  {equipped ? (
-                    <>
-                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{item.kind === 'sticker' ? 'Pinned' : 'Equipped'}</span>
-                    </>
-                  ) : owned ? (
-                    <span>{item.kind === 'sticker' ? 'Pin to Map' : 'Equip'}</span>
-                  ) : (
-                    <span>Unlock · {item.price}</span>
-                  )}
-                </button>
-              </div>
+      {tab === 'companion' ? (
+        <div className="mt-4 space-y-5">
+          <section aria-label="Companion Roster">
+            <h2 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#6f6659]">
+              Companion Roster
+            </h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {primaryItems.map(renderShopCard)}
             </div>
-          );
-        })}
-      </div>
+          </section>
+
+          <section aria-label="Companion Style and Biome">
+            <h2 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#6f6659]">
+              Companion Style &amp; Biome
+            </h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {companionStyleItems.map(renderShopCard)}
+            </div>
+          </section>
+        </div>
+      ) : (
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {primaryItems.map(renderShopCard)}
+        </div>
+      )}
     </ModalFrame>
   );
 }
@@ -1242,11 +1531,84 @@ export function SettingsModal({
           </div>
         </div>
 
-        {toggleRow(
-          'soundEnabled',
-          'Sound Effects',
-          'Escalating harmonic marimba notes when tracing letters and chords on word finds.'
-        )}
+        <label
+          htmlFor="setting-musicEnabled"
+          className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#e7e0d3] bg-white p-3.5"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-sm font-bold text-[#1e1a2e]">
+              <Music className="h-4 w-4 text-[#0284c7]" aria-hidden="true" />
+              <span>Background Music</span>
+            </div>
+            <p className="mt-0.5 text-xs text-[#665f56]">
+              Gentle looping cozy melodies behind gameplay.
+            </p>
+          </div>
+          <input
+            id="setting-musicEnabled"
+            type="checkbox"
+            checked={settings.soundEnabled && (settings.musicEnabled ?? true)}
+            onChange={(e) =>
+              onChangeSetting(
+                e.target.checked
+                  ? { soundEnabled: true, musicEnabled: true }
+                  : { musicEnabled: false }
+              )
+            }
+            className="h-5 w-5 shrink-0 accent-[#27203d] cursor-pointer"
+          />
+        </label>
+
+        <label
+          htmlFor="setting-sfxEnabled"
+          className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#e7e0d3] bg-white p-3.5"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-sm font-bold text-[#1e1a2e]">
+              <Volume2 className="h-4 w-4 text-[#d97706]" aria-hidden="true" />
+              <span>Sound Effects</span>
+            </div>
+            <p className="mt-0.5 text-xs text-[#665f56]">
+              Escalating harmonic notes when tracing letters and chords on word finds.
+            </p>
+          </div>
+          <input
+            id="setting-sfxEnabled"
+            type="checkbox"
+            checked={settings.soundEnabled && (settings.sfxEnabled ?? true)}
+            onChange={(e) =>
+              onChangeSetting(
+                e.target.checked
+                  ? { soundEnabled: true, sfxEnabled: true }
+                  : { sfxEnabled: false }
+              )
+            }
+            className="h-5 w-5 shrink-0 accent-[#27203d] cursor-pointer"
+          />
+        </label>
+
+        <label
+          htmlFor="setting-companionsEnabled"
+          className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#e7e0d3] bg-white p-3.5"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-sm font-bold text-[#1e1a2e]">
+              <Sparkles className="h-4 w-4 text-[#ec4899]" aria-hidden="true" />
+              <span>Board Companions</span>
+            </div>
+            <p className="mt-0.5 text-xs text-[#665f56]">
+              Show animated penguin &amp; zookeeper friends beside the puzzle board.
+            </p>
+          </div>
+          <input
+            id="setting-companionsEnabled"
+            type="checkbox"
+            checked={settings.companionsEnabled ?? true}
+            onChange={(e) => onChangeSetting({ companionsEnabled: e.target.checked })}
+            className="h-5 w-5 shrink-0 accent-[#27203d] cursor-pointer"
+          />
+        </label>
+
         {toggleRow(
           'readAloud',
           'Read-Aloud Words (Tap-to-Hear)',

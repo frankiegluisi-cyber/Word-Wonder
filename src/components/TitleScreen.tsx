@@ -137,7 +137,7 @@ export function TitleScreen({
                 {totalStages} Handcrafted Realms
               </div>
               <div className="text-xs font-medium text-[#5a4e6e]">
-                3-Star Mastery · Daily Seeds · Global Ranks
+                3-Star Mastery · Hourly Seeds · Global Ranks
               </div>
             </div>
           </div>
@@ -250,7 +250,7 @@ export function TitleScreen({
                 className="animate-shop-sparkle h-3.5 w-3.5 shrink-0 text-[#d97706]"
                 aria-hidden="true"
               />
-              <span>Spend your coins on glowing trails, tile skins, victory FX &amp; stickers!</span>
+              <span>Spend your coins on glowing trails, tile skins, companions, music &amp; SFX!</span>
             </p>
           )}
         </div>

@@ -1,8 +1,18 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { VICTORY_EFFECTS } from '../game/shop';
-import { VictoryEffectId } from '../game/types';
+import { TrailParticleShape, VictoryEffectId } from '../game/types';
 
-type ParticleShape = 'dot' | 'sparkle' | 'ribbon' | 'ring' | 'petal' | 'streak' | 'lantern';
+type ParticleShape =
+  | 'dot'
+  | 'sparkle'
+  | 'ribbon'
+  | 'ring'
+  | 'petal'
+  | 'streak'
+  | 'lantern'
+  | 'ember'
+  | 'prism'
+  | 'star';
 
 interface Particle {
   active: boolean;
@@ -30,6 +40,12 @@ export interface ParticleCanvasHandle {
     totalCount?: number
   ) => void;
   celebrateStars: (stars: 1 | 2 | 3, colors: string[]) => void;
+  trailSparkle: (
+    normX: number,
+    normY: number,
+    colors: string[],
+    shape?: TrailParticleShape
+  ) => void;
 }
 
 interface ParticleCanvasProps {
@@ -166,6 +182,9 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
           aliveCount++;
           p.x += p.vx * dt;
           p.y += p.vy * dt;
+          if (p.shape === 'petal') {
+            p.x += Math.sin(p.life * 5.2 + i) * 12 * dt;
+          }
           p.vy += p.gravity * dt;
           p.vx *= p.drag;
           p.rotation += p.vRot * dt;
@@ -204,6 +223,59 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
             ctx.bezierCurveTo(s * 0.95, -s * 0.45, s * 0.85, s * 0.8, 0, s * 1.1);
             ctx.bezierCurveTo(-s * 0.85, s * 0.8, -s * 0.95, -s * 0.45, 0, -s * 1.15);
             ctx.closePath();
+            ctx.fill();
+          } else if (p.shape === 'ember') {
+            const glowR = s * 2.15;
+            const glow = ctx.createRadialGradient(0, 0, s * 0.12, 0, 0, glowR);
+            glow.addColorStop(0, '#FFFBEB');
+            glow.addColorStop(0.38, p.color);
+            glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(0, 0, glowR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#FFFDF5';
+            ctx.beginPath();
+            ctx.arc(0, 0, Math.max(1.1, s * 0.38), 0, Math.PI * 2);
+            ctx.fill();
+          } else if (p.shape === 'prism') {
+            ctx.rotate(p.rotation);
+            ctx.beginPath();
+            ctx.moveTo(0, -s * 1.25);
+            ctx.lineTo(s * 0.82, 0);
+            ctx.lineTo(0, s * 1.25);
+            ctx.lineTo(-s * 0.82, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+            ctx.lineWidth = Math.max(0.8, s * 0.14);
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+            ctx.beginPath();
+            ctx.moveTo(0, -s * 0.58);
+            ctx.lineTo(s * 0.32, 0);
+            ctx.lineTo(0, s * 0.58);
+            ctx.lineTo(-s * 0.32, 0);
+            ctx.closePath();
+            ctx.fill();
+          } else if (p.shape === 'star') {
+            ctx.rotate(p.rotation);
+            const outerR = s * 1.22;
+            const innerR = s * 0.48;
+            ctx.beginPath();
+            for (let k = 0; k < 10; k++) {
+              const r = k % 2 === 0 ? outerR : innerR;
+              const theta = (k * Math.PI) / 5 - Math.PI / 2;
+              const sx = Math.cos(theta) * r;
+              const sy = Math.sin(theta) * r;
+              if (k === 0) ctx.moveTo(sx, sy);
+              else ctx.lineTo(sx, sy);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.76)';
+            ctx.beginPath();
+            ctx.arc(0, 0, innerR * 0.45, 0, Math.PI * 2);
             ctx.fill();
           } else if (p.shape === 'lantern') {
             const radius = p.size * (0.9 + 0.25 * Math.sin(progress * Math.PI));
@@ -473,6 +545,96 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
             : fxColors;
         for (const pt of burstPoints) {
           spawnAt(pt.x * w, pt.y * h, celebColors, countPerBurst, 1.15, true);
+        }
+        startLoop();
+      },
+      trailSparkle(
+        normX: number,
+        normY: number,
+        colors: string[],
+        shape: TrailParticleShape = 'sparkle'
+      ) {
+        if (reducedRef.current) return;
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        if (w === 0 || h === 0) return;
+
+        const palette =
+          colors.length > 0 ? colors : ['#F59E0B', '#FDE68A', '#FFFDF7'];
+        const count = 2 + (Math.random() < 0.5 ? 1 : 0);
+        const cx = normX * w;
+        const cy = normY * h;
+
+        for (let i = 0; i < count; i++) {
+          const p = nextParticle();
+          p.active = true;
+          p.ambient = false;
+          p.life = 0;
+          p.color = palette[Math.floor(Math.random() * palette.length)];
+          p.x = cx + (Math.random() - 0.5) * 14;
+          p.y = cy + (Math.random() - 0.5) * 14;
+
+          if (shape === 'ember') {
+            const driftAngle = -Math.PI / 2 + (Math.random() - 0.5) * 1.15;
+            const speed = 18 + Math.random() * 34;
+            p.vx = Math.cos(driftAngle) * speed;
+            p.vy = Math.sin(driftAngle) * speed;
+            p.gravity = -48;
+            p.drag = 0.975;
+            p.maxLife = 0.55 + Math.random() * 0.35;
+            p.size = 3.2 + Math.random() * 2.6;
+            p.rotation = 0;
+            p.vRot = 0;
+            p.shape = 'ember';
+          } else if (shape === 'petal') {
+            p.vx = (Math.random() < 0.5 ? -1 : 1) * (18 + Math.random() * 32);
+            p.vy = -12 + Math.random() * 22;
+            p.gravity = 55;
+            p.drag = 0.985;
+            p.maxLife = 0.65 + Math.random() * 0.38;
+            p.size = 4.2 + Math.random() * 2.8;
+            p.rotation = Math.random() * Math.PI * 2;
+            p.vRot = (Math.random() - 0.5) * 4.5;
+            p.shape = 'petal';
+          } else if (shape === 'prism') {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 16 + Math.random() * 44;
+            p.vx = Math.cos(angle) * speed;
+            p.vy = Math.sin(angle) * speed - 12;
+            p.gravity = 32;
+            p.drag = 0.95;
+            p.maxLife = 0.42 + Math.random() * 0.28;
+            p.size = 4.2 + Math.random() * 2.8;
+            p.rotation = Math.random() * Math.PI;
+            p.vRot = (Math.random() - 0.5) * 5.6;
+            p.shape = 'prism';
+          } else if (shape === 'star') {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 18 + Math.random() * 46;
+            p.vx = Math.cos(angle) * speed;
+            p.vy = Math.sin(angle) * speed - 18;
+            p.gravity = 42;
+            p.drag = 0.955;
+            p.maxLife = 0.46 + Math.random() * 0.3;
+            p.size = 4.4 + Math.random() * 2.8;
+            p.rotation = Math.random() * Math.PI * 2;
+            p.vRot = (Math.random() < 0.5 ? -1 : 1) * (3.5 + Math.random() * 4.5);
+            p.shape = 'star';
+          } else {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 14 + Math.random() * 38;
+            p.vx = Math.cos(angle) * speed;
+            p.vy = Math.sin(angle) * speed - 14;
+            p.gravity = 18;
+            p.drag = 0.95;
+            p.maxLife = 0.36 + Math.random() * 0.24;
+            p.size = 3.8 + Math.random() * 2.8;
+            p.rotation = Math.random() * Math.PI;
+            p.vRot = (Math.random() - 0.5) * 3.8;
+            p.shape = 'sparkle';
+          }
         }
         startLoop();
       },

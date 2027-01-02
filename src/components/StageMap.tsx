@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Calendar,
@@ -15,7 +15,12 @@ import {
   Trophy,
   Unlock,
 } from 'lucide-react';
-import { getDailyChallenge } from '../game/daily';
+import {
+  formatCountdown,
+  getHourlyChallenge,
+  getHourlySlotKey,
+  getMsUntilNextHour,
+} from '../game/daily';
 import { formatDuration } from '../game/difficulty';
 import { getGlobalLeaderboard } from '../game/leaderboard';
 import {
@@ -41,7 +46,7 @@ import {
 interface StageMapProps {
   save: SaveStateV2;
   onSelectLevel: (levelId: number) => void;
-  onPlayDailyChallenge: (levelId: number, seed: number) => void;
+  onPlayDailyChallenge: (levelId: number, seed: number, slotKey?: string) => void;
   onOpenShop: () => void;
   onOpenStickers: () => void;
   onOpenSettings: () => void;
@@ -305,10 +310,36 @@ export function StageMap({
     [save.pinnedStickerId]
   );
 
-  const daily = useMemo(() => getDailyChallenge(), []);
-  const dailyLevel = useMemo(() => getLevelById(daily.levelId), [daily.levelId]);
-  const dailyDoneToday = save.dailyCompletedDate === daily.dateKey;
-  const dailyBestToday = save.dailyRuns[daily.dateKey];
+  const [slotKey, setSlotKey] = useState<string>(() => getHourlySlotKey());
+  const [countdownMs, setCountdownMs] = useState<number>(() => getMsUntilNextHour());
+
+  useEffect(() => {
+    const tick = () => {
+      const now = new Date();
+      const nextSlot = getHourlySlotKey(now);
+      setSlotKey((prev) => (prev === nextSlot ? prev : nextSlot));
+      setCountdownMs(getMsUntilNextHour(now));
+    };
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const hourly = useMemo(() => {
+    const [datePart, hourPart] = slotKey.split('-H').length === 2 ? slotKey.split('-H') : [slotKey.slice(0, 10), slotKey.slice(11, 13)];
+    const [y, m, d] = datePart.split('-').map((n) => Number.parseInt(n, 10));
+    const h = Number.parseInt(hourPart, 10);
+    const slotDate =
+      Number.isFinite(y) && Number.isFinite(m) && Number.isFinite(d) && Number.isFinite(h)
+        ? new Date(y, m - 1, d, h, 0, 0, 0)
+        : new Date();
+    return getHourlyChallenge(slotDate);
+  }, [slotKey]);
+  const hourlyLevel = useMemo(() => getLevelById(hourly.levelId), [hourly.levelId]);
+  const hourlyDoneNow =
+    Boolean(save.hourlyCompletedSlots?.includes(hourly.dateKey)) ||
+    save.dailyCompletedDate === hourly.dateKey ||
+    Boolean(save.dailyRuns[hourly.dateKey]);
+  const hourlyBestNow = save.dailyRuns[hourly.dateKey];
   const globalBoard = useMemo(() => getGlobalLeaderboard(save), [save]);
 
   const visibleChapters = useMemo(() => {
@@ -595,47 +626,52 @@ export function StageMap({
           </div>
         </section>
 
-        {/* Daily Seed Challenge Banner */}
+        {/* Hourly Seed Challenge Banner */}
         <section
-          aria-label="Daily Seed Challenge"
+          aria-label="Hourly Seed Challenge"
           className="ww-parchment-card mt-5 flex flex-col justify-between gap-4 rounded-2xl border p-4 sm:flex-row sm:items-center sm:px-5"
           style={{
-            backgroundColor: dailyLevel.theme.cardBg,
-            borderColor: dailyLevel.theme.boardBorder,
+            backgroundColor: hourlyLevel.theme.cardBg,
+            borderColor: hourlyLevel.theme.boardBorder,
           }}
         >
           <div className="flex items-center gap-3.5 min-w-0">
             <div
               className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-2xl shadow-inner"
-              style={{ backgroundColor: dailyLevel.theme.canvasAccent }}
+              style={{ backgroundColor: hourlyLevel.theme.canvasAccent }}
               aria-hidden="true"
             >
-              {dailyLevel.icon}
+              {hourlyLevel.icon}
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#74695d]">
                 <span className="inline-flex items-center gap-1 text-[#b45309]">
                   <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Daily Seed Challenge</span>
+                  <span>Hourly Seed Challenge</span>
                 </span>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono-num">{daily.shareCode}</span>
-                {dailyBestToday && (
+                <span className="inline-flex items-center gap-1 font-mono-num tabular-nums text-[#4f46e5]">
+                  <Clock className="h-3 w-3" aria-hidden="true" />
+                  <span data-testid="hourly-countdown">{formatCountdown(countdownMs)}</span>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-num">{hourly.shareCode}</span>
+                {hourlyBestNow && (
                   <>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono-num text-[#15803d]">
-                      Best: {dailyBestToday.score.toLocaleString()} ({dailyBestToday.stars}★)
+                      Best: {hourlyBestNow.score.toLocaleString()} ({hourlyBestNow.stars}★)
                     </span>
                   </>
                 )}
               </div>
               <h2 className="font-display text-lg font-bold text-[#1e1a2e] truncate">
-                {dailyLevel.title}
+                {hourlyLevel.title}
               </h2>
               <p className="text-xs text-[#615a52]">
-                {dailyDoneToday
-                  ? 'Daily bonus claimed! Replay for a higher score on today’s Daily Leaderboard.'
-                  : `Clear today’s rotating puzzle for a +${daily.bonusCoins} bonus coin payout.`}
+                {hourlyDoneNow
+                  ? `Bonus claimed for ${hourly.slotLabel ?? 'this hour'}! Replay for a higher rank before the next puzzle.`
+                  : `Fresh puzzle every hour — clear for a +${hourly.bonusCoins} bonus coin payout.`}
               </p>
             </div>
           </div>
@@ -644,31 +680,31 @@ export function StageMap({
             <button
               type="button"
               onClick={() => onOpenLeaderboard('daily')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white/90 px-3.5 py-2.5 text-xs font-bold text-[#27203d] ring-1 ring-black/10 hover:bg-[#fffbeb] cursor-pointer sm:text-sm"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white/90 px-3.5 py-2.5 text-xs font-bold text-[#27203d] ring-1 ring-black/10 hover:bg-[#fffbeb] cursor-pointer sm:text-sm"
             >
               <Trophy className="h-3.5 w-3.5 text-[#d98a16]" aria-hidden="true" />
-              <span>Daily Ranks</span>
+              <span>Hourly Ranks</span>
             </button>
 
             <button
               type="button"
               data-testid="daily-challenge-btn"
-              onClick={() => onPlayDailyChallenge(daily.levelId, daily.seed)}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold shadow-xs transition-transform duration-150 hover:-translate-y-0.5 whitespace-nowrap cursor-pointer sm:text-sm"
+              onClick={() => onPlayDailyChallenge(hourly.levelId, hourly.seed, hourly.dateKey)}
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold shadow-xs transition-transform duration-150 hover:-translate-y-0.5 whitespace-nowrap cursor-pointer sm:text-sm"
               style={{
-                backgroundColor: dailyDoneToday ? '#dcfce7' : dailyLevel.theme.accent,
-                color: dailyDoneToday ? '#166534' : dailyLevel.theme.accentContrast,
+                backgroundColor: hourlyDoneNow ? '#dcfce7' : hourlyLevel.theme.accent,
+                color: hourlyDoneNow ? '#166534' : hourlyLevel.theme.accentContrast,
               }}
             >
-              {dailyDoneToday ? (
+              {hourlyDoneNow ? (
                 <>
                   <Check className="h-4 w-4" aria-hidden="true" />
-                  <span>Replay Daily</span>
+                  <span>Replay Hourly</span>
                 </>
               ) : (
                 <>
                   <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                  <span>Play Daily (+{daily.bonusCoins})</span>
+                  <span>Play Hourly (+{hourly.bonusCoins})</span>
                 </>
               )}
             </button>

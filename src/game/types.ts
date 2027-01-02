@@ -195,6 +195,9 @@ export interface GameSettings {
   readAloud: boolean;
   livePrefixAssist: boolean;
   wordsPosition: WordsPosition;
+  musicEnabled?: boolean;
+  sfxEnabled?: boolean;
+  companionsEnabled?: boolean;
 }
 
 export type TrailStyleId =
@@ -212,7 +215,9 @@ export type TileSkinId =
   | 'honey-stamp'
   | 'sea-glass'
   | 'lavender-press'
-  | 'starlight-gold';
+  | 'starlight-gold'
+  | 'berry-enamel'
+  | 'arctic-slate';
 
 export type VictoryEffectId =
   | 'storybook-confetti'
@@ -221,15 +226,77 @@ export type VictoryEffectId =
   | 'prism-fireworks'
   | 'comet-rain';
 
+export type MusicTrackId =
+  | 'none'
+  | 'cozy-acoustic'
+  | 'music-box-lullaby'
+  | 'starlight-lofi'
+  | 'synthwave-drift'
+  | 'forest-harp';
+
+export type SfxPackId =
+  | 'storybook-chime'
+  | 'soft-marimba'
+  | 'crystal-harp'
+  | 'retro-arcade'
+  | 'cozy-woodblock';
+
+export type CompanionId =
+  | 'none'
+  | 'penguins-duo'
+  | 'zookeeper-t'
+  | 'zookeeper-e'
+  | 't-and-e-couple'
+  | 'full-crew';
+
+export type CompanionStyleId =
+  | 'scarf-berry'
+  | 'scarf-sky'
+  | 'scarf-gold'
+  | 'theme-igloo'
+  | 'theme-pine'
+  | 'theme-lantern';
+
+export type TrailParticleShape = 'sparkle' | 'ember' | 'petal' | 'prism' | 'star';
+export type TrailRibbonMode = 'layered' | 'rainbow' | 'comet' | 'neon';
+export type ActiveShopTabKind = 'trail' | 'tile' | 'fx' | 'companion' | 'music' | 'sfx';
+
+export interface DailyChallengeInfo {
+  dateKey: string;
+  levelId: number;
+  seed: number;
+  bonusCoins: number;
+  shareCode: string;
+  nextResetMs?: number;
+  slotLabel?: string;
+}
+
 export interface ShopItem {
   id: string;
-  kind: 'trail' | 'paper' | 'tile' | 'fx' | 'sticker';
+  kind:
+    | 'trail'
+    | 'paper'
+    | 'tile'
+    | 'fx'
+    | 'sticker'
+    | 'companion'
+    | 'companion-style'
+    | 'music'
+    | 'sfx';
   name: string;
   description: string;
   price: number;
   previewColor: string;
   secondaryColor: string;
-  styleId?: TrailStyleId | BoardPaperId | TileSkinId | VictoryEffectId;
+  styleId?:
+    | TrailStyleId
+    | BoardPaperId
+    | TileSkinId
+    | VictoryEffectId
+    | CompanionId
+    | CompanionStyleId
+    | MusicTrackId
+    | SfxPackId;
   stickerId?: string;
 }
 
@@ -267,6 +334,11 @@ export interface SaveStateV2 {
   equippedPaper: BoardPaperId;
   equippedTileSkin?: TileSkinId;
   equippedVictoryFx?: VictoryEffectId;
+  equippedMusic?: MusicTrackId;
+  equippedSfxPack?: SfxPackId;
+  equippedCompanion?: CompanionId;
+  equippedCompanionStyle?: CompanionStyleId;
+  hourlyCompletedSlots?: string[];
   unlockedStickers: string[];
   pinnedStickerId: string | null;
   playerProfile: PlayerProfile;

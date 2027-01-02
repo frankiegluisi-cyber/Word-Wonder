@@ -445,3 +445,5 @@ export function getLevelLeaderboard(save: SaveStateV2, levelId: number) {
 export function getDailyLeaderboard(save: SaveStateV2, daily: DailyChallengeInfo) {
   return leaderboardService.getDailyLeaderboard(save, daily);
 }
+
+export const getHourlyLeaderboard = getDailyLeaderboard;

@@ -505,6 +505,154 @@ dialog.ww-dialog::backdrop {
   }
 }
 
+@keyframes compWaddle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-3deg);
+  }
+  25% {
+    transform: translate3d(1.5px, -1.5px, 0) rotate(2deg);
+  }
+  50% {
+    transform: translate3d(0, 0, 0) rotate(3deg);
+  }
+  75% {
+    transform: translate3d(-1.5px, -1.5px, 0) rotate(-2deg);
+  }
+}
+
+@keyframes compHop {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1, 1);
+  }
+  22% {
+    transform: translate3d(0, 1px, 0) scale(1.08, 0.9);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) scale(0.95, 1.08);
+  }
+  78% {
+    transform: translate3d(0, 0.5px, 0) scale(1.06, 0.92);
+  }
+}
+
+@keyframes compSlide {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  20% {
+    transform: translate3d(-4px, -2px, 0) rotate(-14deg);
+  }
+  52% {
+    transform: translate3d(8px, 1px, 0) rotate(16deg) scale(1.06, 0.92);
+  }
+  78% {
+    transform: translate3d(2px, -3px, 0) rotate(4deg);
+  }
+}
+
+@keyframes compCheer {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  25% {
+    transform: translate3d(0, -7px, 0) scale(1.06, 0.96);
+  }
+  50% {
+    transform: translate3d(0, 0, 0) scale(1.03, 0.95);
+  }
+  75% {
+    transform: translate3d(0, -5px, 0) scale(1.04);
+  }
+}
+
+@keyframes compPeek {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  18% {
+    transform: translate3d(0, -5px, 0) rotate(-8deg) scale(1.06);
+  }
+  38% {
+    transform: translate3d(2px, -4px, 0) rotate(7deg) scale(1.06);
+  }
+  65% {
+    transform: translate3d(-1px, -3px, 0) rotate(-4deg) scale(1.03);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes compBubble {
+  0% {
+    transform: translate3d(0, 5px, 0) scale(0.5);
+    opacity: 0;
+  }
+  12% {
+    transform: translate3d(0, 0, 0) scale(1.08);
+    opacity: 1;
+  }
+  22%,
+  78% {
+    transform: translate3d(0, -2px, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, -8px, 0) scale(0.85);
+    opacity: 0;
+  }
+}
+
+@keyframes compToss {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(0.8);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  52% {
+    transform: translate3d(18px, -22px, 0) rotate(140deg) scale(1.05);
+    opacity: 1;
+  }
+  88% {
+    transform: translate3d(38px, -2px, 0) rotate(280deg) scale(0.95);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(42px, 4px, 0) rotate(320deg) scale(0.5);
+    opacity: 0;
+  }
+}
+
+@keyframes previewTrailSparkle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.65);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(0, -3px, 0) scale(1.2);
+    opacity: 1;
+  }
+}
+
+@keyframes previewEqBar {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
 .ww-shop-glow {
   position: relative;
   overflow: hidden;
@@ -572,6 +720,15 @@ dialog.ww-dialog::backdrop {
     animation: previewTrailDrift 2.4s ease-in-out infinite;
   }
 
+  .ww-preview-trail-sparkle {
+    animation: previewTrailSparkle 1.45s ease-in-out infinite;
+  }
+
+  .ww-preview-eq-bar {
+    transform-origin: bottom center;
+    animation: previewEqBar 1.15s ease-in-out infinite;
+  }
+
   .ww-preview-fx-float {
     animation: previewFxFloat 2.2s ease-in-out infinite;
   }
@@ -586,6 +743,34 @@ dialog.ww-dialog::backdrop {
 
   .ww-preview-fx-comet {
     animation: previewFxComet 1.9s ease-in-out infinite;
+  }
+
+  .ww-comp-waddle {
+    animation: compWaddle 2.8s ease-in-out infinite;
+  }
+
+  .ww-comp-hop {
+    animation: compHop 0.72s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .ww-comp-slide {
+    animation: compSlide 1.05s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .ww-comp-cheer {
+    animation: compCheer 0.85s ease-in-out infinite;
+  }
+
+  .ww-comp-peek {
+    animation: compPeek 1.5s ease-in-out both;
+  }
+
+  .ww-comp-bubble {
+    animation: compBubble 2.75s ease-in-out both;
+  }
+
+  .ww-comp-toss {
+    animation: compToss 0.98s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .animate-wrong-swipe {
@@ -650,10 +835,19 @@ dialog.ww-dialog::backdrop {
 .reduced-motion .animate-board-micro-shake,
 .reduced-motion .animate-shop-sparkle,
 .reduced-motion .ww-preview-trail-drift,
+.reduced-motion .ww-preview-trail-sparkle,
+.reduced-motion .ww-preview-eq-bar,
 .reduced-motion .ww-preview-fx-float,
 .reduced-motion .ww-preview-fx-petal,
 .reduced-motion .ww-preview-fx-burst,
 .reduced-motion .ww-preview-fx-comet,
+.reduced-motion .ww-comp-waddle,
+.reduced-motion .ww-comp-hop,
+.reduced-motion .ww-comp-slide,
+.reduced-motion .ww-comp-cheer,
+.reduced-motion .ww-comp-peek,
+.reduced-motion .ww-comp-bubble,
+.reduced-motion .ww-comp-toss,
 .reduced-motion .animate-wrong-swipe,
 .reduced-motion .animate-clear-cascade,
 .reduced-motion .animate-medal-stamp,

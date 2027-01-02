@@ -1,12 +1,7 @@
 import { LEVELS } from './levels';
+import type { DailyChallengeInfo } from './types';
 
-export interface DailyChallengeInfo {
-  dateKey: string;
-  levelId: number;
-  seed: number;
-  bonusCoins: number;
-  shareCode: string;
-}
+export type { DailyChallengeInfo } from './types';
 
 export const DAILY_BONUS_COINS = 40;
 
@@ -17,17 +12,61 @@ export function getLocalDateKey(date: Date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+export function getHourlySlotKey(date: Date = new Date()): string {
+  const h = String(date.getHours()).padStart(2, '0');
+  return `${getLocalDateKey(date)}-${h}`;
+}
+
+export function formatHourlySlotLabel(date: Date = new Date()): string {
+  const hours = date.getHours();
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const hour12 = hours % 12 || 12;
+  return `${hour12}:00 ${period}`;
+}
+
+export function getNextHourResetMs(date: Date = new Date()): number {
+  return new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+    date.getHours() + 1,
+    0,
+    0,
+    0
+  ).getTime();
+}
+
+export function getMsUntilNextHour(date: Date = new Date()): number {
+  const raw = getNextHourResetMs(date) - date.getTime();
+  if (raw <= 0) return 3600000;
+  if (raw > 3600000) return ((raw - 1) % 3600000) + 1;
+  return raw;
+}
+
+export function formatCountdown(ms: number): string {
+  const totalSeconds = Math.floor(Math.max(0, ms) / 1000);
+  const mins = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+  const secs = String(totalSeconds % 60).padStart(2, '0');
+  return `${mins}:${secs}`;
+}
+
 /**
- * Deterministic rotating daily challenge derived from calendar date.
+ * Deterministic rotating challenge derived from the local hourly slot (YYYY-MM-DD-HH).
  */
 export function getDailyChallenge(date: Date = new Date()): DailyChallengeInfo {
-  const dateKey = getLocalDateKey(date);
-  let hash = 2166136261;
+  const dateKey = getHourlySlotKey(date);
+  let h = 2166136261;
   for (let i = 0; i < dateKey.length; i++) {
-    hash ^= dateKey.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
+    h ^= dateKey.charCodeAt(i);
+    h = Math.imul(h, 16777619);
   }
-  const positive = hash >>> 0;
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+
+  const positive = h >>> 0;
   const levelId = (positive % LEVELS.length) + 1;
   const seed = (positive % 899999) + 100000;
 
@@ -37,8 +76,12 @@ export function getDailyChallenge(date: Date = new Date()): DailyChallengeInfo {
     seed,
     bonusCoins: DAILY_BONUS_COINS,
     shareCode: formatShareCode(levelId, seed),
+    nextResetMs: getNextHourResetMs(date),
+    slotLabel: formatHourlySlotLabel(date),
   };
 }
+
+export const getHourlyChallenge = getDailyChallenge;
 
 export function formatShareCode(levelId: number, seed: number): string {
   return `WW-S${String(levelId).padStart(2, '0')}-${seed}`;

@@ -1,13 +1,27 @@
 import { LEVELS, STAR_MILESTONE_CHESTS } from './levels';
-import { SHOP_ITEMS, TILE_SKINS, VICTORY_EFFECTS } from './shop';
+import {
+  BOARD_PAPERS,
+  COMPANIONS,
+  COMPANION_STYLES,
+  MUSIC_TRACKS,
+  SFX_PACKS,
+  SHOP_ITEMS,
+  TILE_SKINS,
+  TRAIL_STYLES,
+  VICTORY_EFFECTS,
+} from './shop';
 import {
   BoardPaperId,
+  CompanionId,
+  CompanionStyleId,
   DailyRunRecord,
   GameSettings,
   LevelBestRun,
   LevelProgress,
+  MusicTrackId,
   PlayerProfile,
   SaveStateV2,
+  SfxPackId,
   SpeedTierId,
   TileSkinId,
   TrailStyleId,
@@ -16,6 +30,27 @@ import {
 } from './types';
 
 export const SAVE_STORAGE_KEY = 'word-wonder:save:v2';
+
+const DEFAULT_OWNED_ITEMS: readonly string[] = [
+  'trail-sunbeam',
+  'paper-ivory-linen',
+  'tile-classic-ink',
+  'fx-storybook-confetti',
+  'companion-penguins-duo',
+  'companion-style-theme-igloo',
+  'music-cozy-acoustic',
+  'sfx-storybook-chime',
+];
+
+function resolveValidId<K extends string>(
+  value: unknown,
+  map: Record<K, unknown>,
+  fallback: K
+): K {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(map, value)
+    ? (value as K)
+    : fallback;
+}
 
 export function createEmptyLevelProgress(): LevelProgress {
   return {
@@ -44,16 +79,16 @@ export function createDefaultSaveState(): SaveStateV2 {
     secretWordsFound: 0,
     dailyCompletedDate: null,
     levels,
-    ownedItems: [
-      'trail-sunbeam',
-      'paper-ivory-linen',
-      'tile-classic-ink',
-      'fx-storybook-confetti',
-    ],
+    ownedItems: [...DEFAULT_OWNED_ITEMS],
     equippedTrail: 'sunbeam',
     equippedPaper: 'ivory-linen',
     equippedTileSkin: 'classic-ink',
     equippedVictoryFx: 'storybook-confetti',
+    equippedMusic: 'cozy-acoustic',
+    equippedSfxPack: 'storybook-chime',
+    equippedCompanion: 'penguins-duo',
+    equippedCompanionStyle: 'theme-igloo',
+    hourlyCompletedSlots: [],
     unlockedStickers: [],
     pinnedStickerId: null,
     playerProfile: {
@@ -71,6 +106,9 @@ export function createDefaultSaveState(): SaveStateV2 {
       readAloud: false,
       livePrefixAssist: true,
       wordsPosition: 'top',
+      musicEnabled: true,
+      sfxEnabled: true,
+      companionsEnabled: true,
     },
   };
 }
@@ -186,24 +224,56 @@ export function normalizeSaveState(raw: unknown): SaveStateV2 {
   const owned = Array.isArray(obj.ownedItems)
     ? Array.from(
         new Set([
-          'trail-sunbeam',
-          'paper-ivory-linen',
-          'tile-classic-ink',
-          'fx-storybook-confetti',
-          ...obj.ownedItems,
+          ...DEFAULT_OWNED_ITEMS,
+          ...obj.ownedItems.filter((id): id is string => typeof id === 'string'),
         ])
       )
-    : base.ownedItems;
+    : [...DEFAULT_OWNED_ITEMS];
 
-  const equippedTileSkin: TileSkinId =
-    obj.equippedTileSkin && obj.equippedTileSkin in TILE_SKINS
-      ? obj.equippedTileSkin
-      : 'classic-ink';
+  const equippedTrail: TrailStyleId = resolveValidId(
+    obj.equippedTrail,
+    TRAIL_STYLES,
+    'sunbeam'
+  );
+  const equippedPaper: BoardPaperId = resolveValidId(
+    obj.equippedPaper,
+    BOARD_PAPERS,
+    'ivory-linen'
+  );
+  const equippedTileSkin: TileSkinId = resolveValidId(
+    obj.equippedTileSkin,
+    TILE_SKINS,
+    'classic-ink'
+  );
+  const equippedVictoryFx: VictoryEffectId = resolveValidId(
+    obj.equippedVictoryFx,
+    VICTORY_EFFECTS,
+    'storybook-confetti'
+  );
+  const equippedMusic: MusicTrackId = resolveValidId(
+    obj.equippedMusic,
+    MUSIC_TRACKS,
+    'cozy-acoustic'
+  );
+  const equippedSfxPack: SfxPackId = resolveValidId(
+    obj.equippedSfxPack,
+    SFX_PACKS,
+    'storybook-chime'
+  );
+  const equippedCompanion: CompanionId = resolveValidId(
+    obj.equippedCompanion,
+    COMPANIONS,
+    'penguins-duo'
+  );
+  const equippedCompanionStyle: CompanionStyleId = resolveValidId(
+    obj.equippedCompanionStyle,
+    COMPANION_STYLES,
+    'theme-igloo'
+  );
 
-  const equippedVictoryFx: VictoryEffectId =
-    obj.equippedVictoryFx && obj.equippedVictoryFx in VICTORY_EFFECTS
-      ? obj.equippedVictoryFx
-      : 'storybook-confetti';
+  const hourlyCompletedSlots = Array.isArray(obj.hourlyCompletedSlots)
+    ? Array.from(new Set(obj.hourlyCompletedSlots.filter((s): s is string => typeof s === 'string')))
+    : [];
 
   const rawPos = obj.settings?.wordsPosition;
   const wordsPosition: WordsPosition = rawPos === 'bottom' ? 'bottom' : 'top';
@@ -250,12 +320,17 @@ export function normalizeSaveState(raw: unknown): SaveStateV2 {
       typeof obj.dailyCompletedDate === 'string' ? obj.dailyCompletedDate : null,
     levels: mergedLevels,
     ownedItems: owned,
-    equippedTrail: (obj.equippedTrail as TrailStyleId) || 'sunbeam',
-    equippedPaper: (obj.equippedPaper as BoardPaperId) || 'ivory-linen',
+    equippedTrail,
+    equippedPaper,
     equippedTileSkin,
     equippedVictoryFx,
+    equippedMusic,
+    equippedSfxPack,
+    equippedCompanion,
+    equippedCompanionStyle,
+    hourlyCompletedSlots,
     unlockedStickers: Array.isArray(obj.unlockedStickers)
-      ? Array.from(new Set(obj.unlockedStickers))
+      ? Array.from(new Set(obj.unlockedStickers.filter((s): s is string => typeof s === 'string')))
       : [],
     pinnedStickerId: typeof obj.pinnedStickerId === 'string' ? obj.pinnedStickerId : null,
     playerProfile: {
@@ -279,6 +354,9 @@ export function normalizeSaveState(raw: unknown): SaveStateV2 {
       readAloud: obj.settings?.readAloud ?? false,
       livePrefixAssist: obj.settings?.livePrefixAssist ?? true,
       wordsPosition,
+      musicEnabled: obj.settings?.musicEnabled ?? true,
+      sfxEnabled: obj.settings?.sfxEnabled ?? (obj.settings?.soundEnabled ?? true),
+      companionsEnabled: obj.settings?.companionsEnabled ?? true,
     },
   };
 }
@@ -456,6 +534,13 @@ export function recordLevelCompletion(
   maybeAward('aurora-owl', levelId === 20);
   maybeAward('lexicon-crown', levelId === 40);
 
+  const prevHourlySlots = Array.isArray(state.hourlyCompletedSlots)
+    ? state.hourlyCompletedSlots
+    : [];
+  const nextHourlySlots = dailyDateKey
+    ? Array.from(new Set([...prevHourlySlots, dailyDateKey]))
+    : prevHourlySlots;
+
   const nextState: SaveStateV2 = {
     ...state,
     coins: state.coins + coinsEarned,
@@ -464,6 +549,7 @@ export function recordLevelCompletion(
     totalBonusWords: nextTotalBonus,
     secretWordsFound: state.secretWordsFound + (foundSecretGolden ? 1 : 0),
     dailyCompletedDate: dailyDateKey ?? state.dailyCompletedDate,
+    hourlyCompletedSlots: nextHourlySlots,
     levels: nextLevels,
     dailyRuns: nextDailyRuns,
     unlockedStickers: Array.from(stickerSet),
@@ -546,17 +632,30 @@ export function purchaseShopItem(
 export function equipShopItem(state: SaveStateV2, itemId: string): SaveStateV2 {
   const item = SHOP_ITEMS.find((i) => i.id === itemId);
   if (!item || !state.ownedItems.includes(item.id)) return state;
-  if (item.kind === 'trail' && item.styleId) {
-    return { ...state, equippedTrail: item.styleId as TrailStyleId };
+  const styleId = item.styleId;
+  if (item.kind === 'trail' && styleId && Object.prototype.hasOwnProperty.call(TRAIL_STYLES, styleId)) {
+    return { ...state, equippedTrail: styleId as TrailStyleId };
   }
-  if (item.kind === 'paper' && item.styleId) {
-    return { ...state, equippedPaper: item.styleId as BoardPaperId };
+  if (item.kind === 'paper' && styleId && Object.prototype.hasOwnProperty.call(BOARD_PAPERS, styleId)) {
+    return { ...state, equippedPaper: styleId as BoardPaperId };
   }
-  if (item.kind === 'tile' && item.styleId) {
-    return { ...state, equippedTileSkin: item.styleId as TileSkinId };
+  if (item.kind === 'tile' && styleId && Object.prototype.hasOwnProperty.call(TILE_SKINS, styleId)) {
+    return { ...state, equippedTileSkin: styleId as TileSkinId };
   }
-  if (item.kind === 'fx' && item.styleId) {
-    return { ...state, equippedVictoryFx: item.styleId as VictoryEffectId };
+  if (item.kind === 'fx' && styleId && Object.prototype.hasOwnProperty.call(VICTORY_EFFECTS, styleId)) {
+    return { ...state, equippedVictoryFx: styleId as VictoryEffectId };
+  }
+  if (item.kind === 'companion' && styleId && Object.prototype.hasOwnProperty.call(COMPANIONS, styleId)) {
+    return { ...state, equippedCompanion: styleId as CompanionId };
+  }
+  if (item.kind === 'companion-style' && styleId && Object.prototype.hasOwnProperty.call(COMPANION_STYLES, styleId)) {
+    return { ...state, equippedCompanionStyle: styleId as CompanionStyleId };
+  }
+  if (item.kind === 'music' && styleId && Object.prototype.hasOwnProperty.call(MUSIC_TRACKS, styleId)) {
+    return { ...state, equippedMusic: styleId as MusicTrackId };
+  }
+  if (item.kind === 'sfx' && styleId && Object.prototype.hasOwnProperty.call(SFX_PACKS, styleId)) {
+    return { ...state, equippedSfxPack: styleId as SfxPackId };
   }
   if (item.kind === 'sticker' && item.stickerId) {
     return { ...state, pinnedStickerId: item.stickerId };

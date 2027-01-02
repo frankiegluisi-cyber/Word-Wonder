@@ -17,8 +17,11 @@ import {
 } from './difficulty';
 import {
   computeNextCombo,
+  formatCountdown,
   formatShareCode,
   getDailyChallenge,
+  getHourlyChallenge,
+  getMsUntilNextHour,
   parseShareCode,
 } from './daily';
 import {
@@ -26,7 +29,13 @@ import {
   getGlobalLeaderboard,
   getLevelLeaderboard,
 } from './leaderboard';
-import { getAffordableUnownedCount, SHOP_ITEMS } from './shop';
+import {
+  ACTIVE_SHOP_TABS,
+  getAffordableUnownedCount,
+  getAffordableUnownedItems,
+  getChapterPaperTheme,
+  SHOP_ITEMS,
+} from './shop';
 import {
   claimMilestoneChest,
   createDefaultSaveState,
@@ -251,11 +260,31 @@ test('SOLVABILITY VALIDATOR: all 40 levels generate 100% solvable 8-way boards +
   }
 });
 
-test('Daily seed challenge, share code parsing, combo streaks, and live prefix match work accurately', () => {
-  const d1 = getDailyChallenge(new Date('2026-12-27T12:00:00'));
-  const d2 = getDailyChallenge(new Date('2026-12-27T18:30:00'));
-  assert.deepEqual(d1, d2);
-  assert.ok(d1.levelId >= 1 && d1.levelId <= LEVELS.length);
+test('Hourly seed challenge, countdown bounds, share code parsing, combo streaks, and live prefix match work accurately', () => {
+  const h1 = getDailyChallenge(new Date('2026-12-27T12:05:00'));
+  const h2 = getDailyChallenge(new Date('2026-12-27T12:45:00'));
+  const hNext = getDailyChallenge(new Date('2026-12-27T13:05:00'));
+  assert.deepEqual(h1, h2);
+  assert.deepEqual(getHourlyChallenge(new Date('2026-12-27T12:20:00')), h1);
+  assert.equal(h1.dateKey, '2026-12-27-12');
+  assert.equal(hNext.dateKey, '2026-12-27-13');
+  assert.notEqual(h1.seed, hNext.seed);
+  assert.ok(h1.levelId >= 1 && h1.levelId <= LEVELS.length);
+  assert.ok(hNext.levelId >= 1 && hNext.levelId <= LEVELS.length);
+
+  for (const ts of [
+    '2026-12-27T12:00:00',
+    '2026-12-27T12:30:15',
+    '2026-12-27T12:59:59',
+    '2026-12-27T23:59:59.500',
+  ]) {
+    const ms = getMsUntilNextHour(new Date(ts));
+    assert.ok(ms > 0 && ms <= 3_600_000, `Expected (0, 3600000] for ${ts}, got ${ms}`);
+  }
+  assert.equal(formatCountdown(0), '00:00');
+  assert.equal(formatCountdown(65_000), '01:05');
+  assert.equal(formatCountdown(3_599_000), '59:59');
+
   assert.equal(formatShareCode(3, 316213), 'WW-S03-316213');
 
   assert.deepEqual(parseShareCode('WW-S03-316213', 1), { levelId: 3, seed: 316213 });
@@ -283,7 +312,7 @@ test('Daily seed challenge, share code parsing, combo streaks, and live prefix m
 });
 
 test('progression unlocking, backward-compatible save migration, Test Mode, and expanded Coin Shop work cleanly', () => {
-  // Simulate an older v2 save missing newly added settings and tile/fx cosmetic fields
+  // Simulate an older v2 save preserving legacy owned items, paper, stickers, and dailyRuns
   const legacyV2 = {
     version: 2,
     coins: 135,
@@ -291,24 +320,82 @@ test('progression unlocking, backward-compatible save migration, Test Mode, and 
     totalWordsFound: 20,
     totalBonusWords: 4,
     levels: { 1: { completed: true, stars: 3, bestTimeSec: 44, bestBonusCount: 1, totalBonusFound: 1, plays: 2 } },
-    ownedItems: ['trail-sunbeam', 'trail-cotton-candy'],
+    ownedItems: ['trail-sunbeam', 'trail-cotton-candy', 'paper-warm-parchment', 'sticker-teacup-cat'],
     equippedTrail: 'cotton-candy',
-    equippedPaper: 'ivory-linen',
-    unlockedStickers: ['sunny-sprout'],
-    pinnedStickerId: 'sunny-sprout',
+    equippedPaper: 'warm-parchment',
+    unlockedStickers: ['sunny-sprout', 'teacup-cat'],
+    pinnedStickerId: 'teacup-cat',
+    dailyRuns: {
+      '2026-12-20': {
+        dateKey: '2026-12-20',
+        levelId: 2,
+        seed: 222222,
+        score: 1850,
+        stars: 3,
+        elapsedSec: 50,
+        hintsUsed: 0,
+        bonusCount: 1,
+        maxCombo: 2,
+        completedAt: '2026-12-20T12:00:00.000Z',
+      },
+    },
     settings: { soundEnabled: true, reducedMotion: false, highContrast: false, showTimer: true, unlockAllTestMode: false },
   };
   const migrated = normalizeSaveState(legacyV2);
   assert.equal(migrated.coins, 135);
   assert.equal(migrated.unlockedUpTo, 5);
   assert.equal(migrated.equippedTrail, 'cotton-candy');
+  assert.equal(migrated.equippedPaper, 'warm-parchment');
   assert.equal(migrated.equippedTileSkin, 'classic-ink');
   assert.equal(migrated.equippedVictoryFx, 'storybook-confetti');
+  assert.equal(migrated.equippedMusic, 'cozy-acoustic');
+  assert.equal(migrated.equippedSfxPack, 'storybook-chime');
+  assert.equal(migrated.equippedCompanion, 'penguins-duo');
+  assert.equal(migrated.equippedCompanionStyle, 'theme-igloo');
+  assert.equal(migrated.ownedItems.includes('paper-warm-parchment'), true);
+  assert.equal(migrated.ownedItems.includes('sticker-teacup-cat'), true);
   assert.equal(migrated.ownedItems.includes('tile-classic-ink'), true);
   assert.equal(migrated.ownedItems.includes('fx-storybook-confetti'), true);
+  assert.equal(migrated.ownedItems.includes('companion-penguins-duo'), true);
+  assert.equal(migrated.ownedItems.includes('companion-style-theme-igloo'), true);
+  assert.equal(migrated.ownedItems.includes('music-cozy-acoustic'), true);
+  assert.equal(migrated.ownedItems.includes('sfx-storybook-chime'), true);
+  assert.equal(migrated.unlockedStickers.includes('teacup-cat'), true);
+  assert.equal(migrated.pinnedStickerId, 'teacup-cat');
+  assert.equal(migrated.dailyRuns['2026-12-20']?.score, 1850);
   assert.equal(migrated.settings.wordsPosition, 'top');
   assert.equal(migrated.settings.readAloud, false);
   assert.equal(migrated.settings.livePrefixAssist, true);
+  assert.equal(migrated.settings.musicEnabled, true);
+  assert.equal(migrated.settings.sfxEnabled, true);
+  assert.equal(migrated.settings.companionsEnabled, true);
+
+  // Corrupted cosmetic IDs fall back cleanly to valid defaults
+  const sanitized = normalizeSaveState({
+    ...legacyV2,
+    equippedTrail: 'bogus-trail',
+    equippedPaper: 'bogus-paper',
+    equippedMusic: 'bogus-track',
+    equippedSfxPack: 'bogus-sfx',
+    equippedCompanion: 'bogus-companion',
+    equippedCompanionStyle: 'bogus-style',
+  });
+  assert.equal(sanitized.equippedTrail, 'sunbeam');
+  assert.equal(sanitized.equippedPaper, 'ivory-linen');
+  assert.equal(sanitized.equippedMusic, 'cozy-acoustic');
+  assert.equal(sanitized.equippedSfxPack, 'storybook-chime');
+  assert.equal(sanitized.equippedCompanion, 'penguins-duo');
+  assert.equal(sanitized.equippedCompanionStyle, 'theme-igloo');
+
+  // All 8 chapters return distinct high-readability paper themes
+  const paperBgs = new Set<string>();
+  for (let ch = 1; ch <= 8; ch++) {
+    const theme = getChapterPaperTheme(ch);
+    assert.ok(theme.boardBg.startsWith('#'));
+    assert.ok(theme.boardBorder.startsWith('#'));
+    paperBgs.add(theme.boardBg);
+  }
+  assert.equal(paperBgs.size, 8);
 
   let save = createDefaultSaveState();
   assert.equal(isLevelUnlocked(save, 3), true);
@@ -324,13 +411,14 @@ test('progression unlocking, backward-compatible save migration, Test Mode, and 
     bonusCount: 2,
     coinsEarned: 80,
     foundSecretGolden: true,
-    dailyDateKey: '2026-12-27',
+    dailyDateKey: '2026-12-27-12',
   });
   save = completion.nextState;
 
   assert.equal(isLevelUnlocked(save, 4), true);
   assert.equal(save.secretWordsFound, 1);
-  assert.equal(save.dailyCompletedDate, '2026-12-27');
+  assert.equal(save.dailyCompletedDate, '2026-12-27-12');
+  assert.equal(save.hourlyCompletedSlots?.includes('2026-12-27-12'), true);
 
   // Level 20 awards aurora-owl and unlocks 21; Level 40 awards lexicon-crown and caps at 40
   const clear20 = recordLevelCompletion(save, {
@@ -365,8 +453,11 @@ test('progression unlocking, backward-compatible save migration, Test Mode, and 
   assert.equal(buy.ok, true);
   assert.equal(buy.nextState.equippedTrail, 'cotton-candy');
 
-  // Zero % symbols anywhere in SHOP_ITEMS
+  // Zero % symbols and zero 'paper'/'sticker' items anywhere in active shop
+  assert.equal((ACTIVE_SHOP_TABS as readonly string[]).includes('paper'), false);
+  assert.equal((ACTIVE_SHOP_TABS as readonly string[]).includes('sticker'), false);
   for (const item of SHOP_ITEMS) {
+    assert.ok(item.kind !== 'paper' && item.kind !== 'sticker', `Legacy item in SHOP_ITEMS: ${item.id}`);
     assert.ok(!item.name.includes('%'), `Unexpected % in shop item name: ${item.name}`);
     assert.ok(
       !item.description.includes('%'),
@@ -374,10 +465,15 @@ test('progression unlocking, backward-compatible save migration, Test Mode, and 
     );
   }
 
-  // Affordable unowned count & purchasing/equipping new tile and fx cosmetics
-  const richSave: typeof save = { ...createDefaultSaveState(), coins: 200 };
+  // Affordable unowned count & purchasing/equipping tile, fx, companion, style, music, and sfx cosmetics
+  const richSave: typeof save = { ...createDefaultSaveState(), coins: 600 };
+  const initialAffordableItems = getAffordableUnownedItems(richSave);
+  assert.ok(initialAffordableItems.length > 0);
+  assert.equal(
+    initialAffordableItems.every((i) => i.kind !== 'paper' && i.kind !== 'sticker'),
+    true
+  );
   const initialAffordable = getAffordableUnownedCount(richSave);
-  assert.ok(initialAffordable > 0);
 
   const poorSave: typeof save = { ...createDefaultSaveState(), coins: 0 };
   assert.equal(getAffordableUnownedCount(poorSave), 0);
@@ -386,16 +482,31 @@ test('progression unlocking, backward-compatible save migration, Test Mode, and 
   assert.equal(buyTile.ok, true);
   assert.equal(buyTile.nextState.equippedTileSkin, 'honey-stamp');
   assert.ok(buyTile.nextState.ownedItems.includes('tile-honey-stamp'));
-  assert.equal(buyTile.nextState.coins, 90);
+  assert.equal(buyTile.nextState.coins, 490);
 
-  const richForFx: typeof save = { ...buyTile.nextState, coins: 200 };
-  const buyFx = purchaseShopItem(richForFx, 'fx-lantern-glow');
+  const buyFx = purchaseShopItem(buyTile.nextState, 'fx-lantern-glow');
   assert.equal(buyFx.ok, true);
   assert.equal(buyFx.nextState.equippedVictoryFx, 'lantern-glow');
   assert.ok(buyFx.nextState.ownedItems.includes('fx-lantern-glow'));
   assert.ok(getAffordableUnownedCount(buyFx.nextState) < initialAffordable);
 
-  const switchedBack = equipShopItem(buyFx.nextState, 'tile-classic-ink');
+  const buyCompanion = purchaseShopItem(buyFx.nextState, 'companion-zookeeper-t');
+  assert.equal(buyCompanion.ok, true);
+  assert.equal(buyCompanion.nextState.equippedCompanion, 'zookeeper-t');
+
+  const buyStyle = purchaseShopItem(buyCompanion.nextState, 'companion-style-scarf-berry');
+  assert.equal(buyStyle.ok, true);
+  assert.equal(buyStyle.nextState.equippedCompanionStyle, 'scarf-berry');
+
+  const buyMusic = purchaseShopItem(buyStyle.nextState, 'music-starlight-lofi');
+  assert.equal(buyMusic.ok, true);
+  assert.equal(buyMusic.nextState.equippedMusic, 'starlight-lofi');
+
+  const buySfx = purchaseShopItem({ ...buyMusic.nextState, coins: 200 }, 'sfx-crystal-harp');
+  assert.equal(buySfx.ok, true);
+  assert.equal(buySfx.nextState.equippedSfxPack, 'crystal-harp');
+
+  const switchedBack = equipShopItem(buySfx.nextState, 'tile-classic-ink');
   assert.equal(switchedBack.equippedTileSkin, 'classic-ink');
   const switchedFxBack = equipShopItem(switchedBack, 'fx-storybook-confetti');
   assert.equal(switchedFxBack.equippedVictoryFx, 'storybook-confetti');
