@@ -16,6 +16,7 @@ import {
 import {
   cancelSpeechSafely,
   playBonusWord,
+  playCoinClink,
   playComboMilestone,
   playSecretGoldenWord,
   playStageClearFanfare,
@@ -37,7 +38,7 @@ import {
   evaluateLevelScore,
   formatDuration,
 } from '../game/difficulty';
-import { BOARD_PAPERS, TRAIL_STYLES, WHISPER_PEEK_COST } from '../game/shop';
+import { BOARD_PAPERS, TILE_SKINS, TRAIL_STYLES, WHISPER_PEEK_COST } from '../game/shop';
 import {
   computeSnappedCells,
   evaluateTracedSelection,
@@ -125,6 +126,24 @@ interface FlyingOrb {
   color: string;
 }
 
+interface FlyingCoin {
+  id: number;
+  sx: number;
+  sy: number;
+  mx: number;
+  my: number;
+  ex: number;
+  ey: number;
+  delayMs: number;
+}
+
+interface RecentPop {
+  id: number;
+  word: string;
+  combo: number;
+  cellIndexMap: Map<string, number>;
+}
+
 interface ToastMessage {
   id: number;
   text: string;
@@ -155,10 +174,13 @@ export function WordBoardScreen({
   const [freeHintsLeft, setFreeHintsLeft] = useState(1);
   const [hintsUsed, setHintsUsed] = useState(0);
   const [activeHint, setActiveHint] = useState<ActiveSmartHint | null>(null);
-  const [recentlyFoundWord, setRecentlyFoundWord] = useState<string | null>(null);
+  const [recentPop, setRecentPop] = useState<RecentPop | null>(null);
   const [phoneticGlowWord, setPhoneticGlowWord] = useState<string | null>(null);
   const [wrongFlash, setWrongFlash] = useState<WrongSwipeFlash | null>(null);
   const [flyingOrbs, setFlyingOrbs] = useState<FlyingOrb[]>([]);
+  const [flyingCoins, setFlyingCoins] = useState<FlyingCoin[]>([]);
+  const [coinBounce, setCoinBounce] = useState(false);
+  const [isBoardShaking, setIsBoardShaking] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [isClearingCascade, setIsClearingCascade] = useState(false);
   const [isCompleted, setIsCompleted] = useState(false);
@@ -178,15 +200,24 @@ export function WordBoardScreen({
 
   const screenRef = useRef<HTMLDivElement | null>(null);
   const gridContainerRef = useRef<HTMLDivElement | null>(null);
+  const coinBadgeRef = useRef<HTMLSpanElement | null>(null);
   const particleRef = useRef<ParticleCanvasHandle | null>(null);
   const idCounterRef = useRef(0);
   const prevReshuffleNonceRef = useRef(reshuffleNonce);
   const clearCascadeTimerRef = useRef<number | null>(null);
   const wrongFlashTimerRef = useRef<number | null>(null);
   const phoneticTimerRef = useRef<number | null>(null);
+  const recentPopTimerRef = useRef<number | null>(null);
+  const coinBounceTimerRef = useRef<number | null>(null);
+  const boardShakeTimerRef = useRef<number | null>(null);
+  const coinTimersRef = useRef<Set<number>>(new Set());
 
   const trailStyle = TRAIL_STYLES[save.equippedTrail] ?? TRAIL_STYLES.sunbeam;
   const paperStyle = BOARD_PAPERS[save.equippedPaper] ?? BOARD_PAPERS['ivory-linen'];
+  const tileSkin =
+    TILE_SKINS[save.equippedTileSkin ?? 'classic-ink'] ?? TILE_SKINS['classic-ink'];
+  const victoryFx = save.equippedVictoryFx ?? 'storybook-confetti';
+  const useCustomTileSkin = !save.settings.highContrast && tileSkin.id !== 'classic-ink';
 
   const foundWordsSet = useMemo(() => new Set(foundWords), [foundWords]);
   const foundBonusSet = useMemo(() => new Set(foundBonusWords), [foundBonusWords]);
@@ -252,6 +283,20 @@ export function WordBoardScreen({
       window.clearTimeout(phoneticTimerRef.current);
       phoneticTimerRef.current = null;
     }
+    if (recentPopTimerRef.current !== null) {
+      window.clearTimeout(recentPopTimerRef.current);
+      recentPopTimerRef.current = null;
+    }
+    if (coinBounceTimerRef.current !== null) {
+      window.clearTimeout(coinBounceTimerRef.current);
+      coinBounceTimerRef.current = null;
+    }
+    if (boardShakeTimerRef.current !== null) {
+      window.clearTimeout(boardShakeTimerRef.current);
+      boardShakeTimerRef.current = null;
+    }
+    coinTimersRef.current.forEach((timerId) => window.clearTimeout(timerId));
+    coinTimersRef.current.clear();
     cancelSpeechSafely();
   }, []);
 
@@ -269,10 +314,13 @@ export function WordBoardScreen({
     setFreeHintsLeft(1);
     setHintsUsed(0);
     setActiveHint(null);
-    setRecentlyFoundWord(null);
+    setRecentPop(null);
     setPhoneticGlowWord(null);
     setWrongFlash(null);
     setFlyingOrbs([]);
+    setFlyingCoins([]);
+    setCoinBounce(false);
+    setIsBoardShaking(false);
     setDragStart(null);
     setDragCells([]);
     setCombo(1);
@@ -404,6 +452,111 @@ export function WordBoardScreen({
     [board.gridSize, save.settings.reducedMotion]
   );
 
+  const triggerBoardMicroShake = useCallback(() => {
+    if (save.settings.reducedMotion) return;
+    setIsBoardShaking(false);
+    if (boardShakeTimerRef.current !== null) {
+      window.clearTimeout(boardShakeTimerRef.current);
+    }
+    const startId = window.setTimeout(() => {
+      setIsBoardShaking(true);
+      boardShakeTimerRef.current = window.setTimeout(() => {
+        setIsBoardShaking(false);
+        boardShakeTimerRef.current = null;
+      }, 240);
+    }, 0);
+    coinTimersRef.current.add(startId);
+  }, [save.settings.reducedMotion]);
+
+  const triggerRecentWordPop = useCallback(
+    (word: string, cells: readonly CellCoord[], comboLevel: number) => {
+      const cellIndexMap = new Map<string, number>();
+      cells.forEach((cell, idx) => {
+        cellIndexMap.set(`${cell.r},${cell.c}`, idx);
+      });
+      idCounterRef.current += 1;
+      setRecentPop({ id: idCounterRef.current, word, combo: comboLevel, cellIndexMap });
+      if (recentPopTimerRef.current !== null) {
+        window.clearTimeout(recentPopTimerRef.current);
+      }
+      const durationMs = Math.max(680, cells.length * 40 + 480);
+      recentPopTimerRef.current = window.setTimeout(() => {
+        setRecentPop(null);
+        recentPopTimerRef.current = null;
+      }, durationMs);
+    },
+    []
+  );
+
+  const launchFlyingCoinsToHud = useCallback(
+    (cells: readonly CellCoord[], coinAmount: number) => {
+      if (coinAmount <= 0) return;
+      if (save.settings.reducedMotion || cells.length === 0) {
+        playCoinClink(save.settings.soundEnabled, 0);
+        return;
+      }
+
+      const gridEl = gridContainerRef.current;
+      const badgeEl = coinBadgeRef.current;
+      if (!gridEl || !badgeEl) {
+        playCoinClink(save.settings.soundEnabled, 0);
+        return;
+      }
+
+      const gridRect = gridEl.getBoundingClientRect();
+      const badgeRect = badgeEl.getBoundingClientRect();
+      const mid = cells[Math.floor(cells.length / 2)];
+      const baseSx = gridRect.left + ((mid.c + 0.5) / board.gridSize) * gridRect.width;
+      const baseSy = gridRect.top + ((mid.r + 0.5) / board.gridSize) * gridRect.height;
+      const ex = badgeRect.left + badgeRect.width / 2;
+      const ey = badgeRect.top + badgeRect.height / 2;
+
+      const sparkCount = Math.min(5, Math.max(2, Math.round(coinAmount / 4)));
+      const newCoins: FlyingCoin[] = [];
+
+      for (let i = 0; i < sparkCount; i++) {
+        idCounterRef.current += 1;
+        const coinId = idCounterRef.current;
+        const offsetX = (i - (sparkCount - 1) / 2) * 18;
+        const sx = baseSx + offsetX * 0.6;
+        const sy = baseSy + (i % 2 === 0 ? -6 : 6);
+        const mx = (sx + ex) / 2 + offsetX * 1.4;
+        const my = Math.min(sy, ey) - 48 - (i % 3) * 14;
+        const delayMs = i * 58;
+
+        newCoins.push({ id: coinId, sx, sy, mx, my, ex, ey, delayMs });
+
+        const arriveTimer = window.setTimeout(() => {
+          coinTimersRef.current.delete(arriveTimer);
+          playCoinClink(save.settings.soundEnabled, i);
+          setCoinBounce(false);
+          if (coinBounceTimerRef.current !== null) {
+            window.clearTimeout(coinBounceTimerRef.current);
+          }
+          const triggerBounce = window.setTimeout(() => {
+            coinTimersRef.current.delete(triggerBounce);
+            setCoinBounce(true);
+            coinBounceTimerRef.current = window.setTimeout(() => {
+              setCoinBounce(false);
+              coinBounceTimerRef.current = null;
+            }, 340);
+          }, 0);
+          coinTimersRef.current.add(triggerBounce);
+        }, delayMs + 500);
+        coinTimersRef.current.add(arriveTimer);
+
+        const removeTimer = window.setTimeout(() => {
+          coinTimersRef.current.delete(removeTimer);
+          setFlyingCoins((prev) => prev.filter((c) => c.id !== coinId));
+        }, delayMs + 600);
+        coinTimersRef.current.add(removeTimer);
+      }
+
+      setFlyingCoins((prev) => [...prev, ...newCoins]);
+    },
+    [board.gridSize, save.settings.reducedMotion, save.settings.soundEnabled]
+  );
+
   const triggerPhoneticGlow = useCallback(
     (word: string, speak = true) => {
       setPhoneticGlowWord(word);
@@ -459,11 +612,13 @@ export function WordBoardScreen({
         if (comboBonusCoins > 0) {
           setComboCoinsEarned((c) => c + comboBonusCoins);
           onAwardLiveCoins(comboBonusCoins);
+          launchFlyingCoinsToHud(outcome.placement.cells, comboBonusCoins);
         }
 
         playWordFound(save.settings.soundEnabled, nextCombo);
         if (nextCombo >= 3) {
           playComboMilestone(nextCombo, save.settings.soundEnabled);
+          triggerBoardMicroShake();
         }
         emitRibbonConfetti(
           outcome.placement.cells,
@@ -471,7 +626,7 @@ export function WordBoardScreen({
           nextCombo >= 2 ? 32 : 24
         );
         launchFlyingOrbToPill(outcome.placement.cells, outcome.word, outcome.placement.color);
-        setRecentlyFoundWord(outcome.word);
+        triggerRecentWordPop(outcome.word, outcome.placement.cells, nextCombo);
         if (save.settings.readAloud) {
           triggerPhoneticGlow(outcome.word, true);
         }
@@ -565,6 +720,7 @@ export function WordBoardScreen({
         }
       } else if (outcome.kind === 'secret-golden') {
         playSecretGoldenWord(save.settings.soundEnabled);
+        triggerBoardMicroShake();
         emitRibbonConfetti(
           outcome.placement.cells,
           ['#F59E0B', '#FDE047', '#FEF08A', '#EA580C'],
@@ -572,6 +728,7 @@ export function WordBoardScreen({
         );
         setSecretGoldenFound(true);
         onAwardLiveCoins(SECRET_GOLDEN_WORD_COINS);
+        launchFlyingCoinsToHud(outcome.placement.cells, SECRET_GOLDEN_WORD_COINS);
         showToast(
           `Golden Word "${outcome.word}"! +${SECRET_GOLDEN_WORD_COINS} coins`,
           'golden'
@@ -584,6 +741,7 @@ export function WordBoardScreen({
         emitRibbonConfetti(cells, ['#F59E0B', '#FDE047', '#38BDF8'], 18);
         setFoundBonusWords((prev) => [...prev, outcome.word]);
         onAwardLiveCoins(5);
+        launchFlyingCoinsToHud(cells, 5);
         showToast(`Bonus "${outcome.word}" · +5 coins`, 'bonus');
       } else if (outcome.kind === 'bonus-already-found') {
         showToast(`"${outcome.word}" already found`, 'info');
@@ -619,6 +777,7 @@ export function WordBoardScreen({
       isCompleted,
       isDailyChallenge,
       isPaused,
+      launchFlyingCoinsToHud,
       launchFlyingOrbToPill,
       level,
       maxCombo,
@@ -633,7 +792,9 @@ export function WordBoardScreen({
       showToast,
       streakPoints,
       trailStyle.particleColors,
+      triggerBoardMicroShake,
       triggerPhoneticGlow,
+      triggerRecentWordPop,
     ]
   );
 
@@ -902,6 +1063,35 @@ export function WordBoardScreen({
         </div>
       )}
 
+      {/* GPU-only Flying Golden Coin Arcs Layer */}
+      {flyingCoins.length > 0 && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-40 overflow-hidden"
+        >
+          {flyingCoins.map((coin) => (
+            <span
+              key={coin.id}
+              className="animate-flying-coin fixed left-0 top-0 flex h-5 w-5 -ml-2.5 -mt-2.5 items-center justify-center rounded-full border border-[#fef08a] bg-[#f59e0b] text-[10px] font-extrabold text-[#78350f] shadow-md"
+              style={
+                {
+                  animationDelay: `${coin.delayMs}ms`,
+                  boxShadow: '0 0 10px rgba(245, 158, 11, 0.72)',
+                  '--coin-sx': `${coin.sx}px`,
+                  '--coin-sy': `${coin.sy}px`,
+                  '--coin-mx': `${coin.mx}px`,
+                  '--coin-my': `${coin.my}px`,
+                  '--coin-ex': `${coin.ex}px`,
+                  '--coin-ey': `${coin.ey}px`,
+                } as React.CSSProperties
+              }
+            >
+              ★
+            </span>
+          ))}
+        </div>
+      )}
+
       {/* 1. COMPACT SINGLE-ROW TOP HUD (~48px, ZERO OVERLAP) */}
       <header
         data-testid="game-top-hud"
@@ -971,7 +1161,14 @@ export function WordBoardScreen({
             </span>
           )}
 
-          <span className="inline-flex items-center gap-0.5" title="Coin balance">
+          <span
+            ref={coinBadgeRef}
+            data-testid="hud-coin-balance"
+            className={`inline-flex items-center gap-0.5 rounded-lg px-1 py-0.5 ${
+              coinBounce && !save.settings.reducedMotion ? 'animate-coin-bounce' : ''
+            }`}
+            title="Coin balance"
+          >
             <Coins className="h-3.5 w-3.5 text-[#d98a16]" aria-hidden="true" />
             <span>{save.coins}</span>
           </span>
@@ -1140,6 +1337,10 @@ export function WordBoardScreen({
                   role="status"
                   aria-live="polite"
                   className={`rounded-xl px-3 py-1 text-[11px] font-bold shadow-md whitespace-nowrap ${
+                    toast.tone === 'combo' && !save.settings.reducedMotion
+                      ? 'animate-combo-toast-spring'
+                      : ''
+                  } ${
                     toast.tone === 'golden'
                       ? 'bg-[#f59e0b] text-[#1f1606] ring-2 ring-[#fef08a]'
                       : toast.tone === 'combo'
@@ -1163,7 +1364,11 @@ export function WordBoardScreen({
           <div className="ww-board-stage flex h-full w-full min-h-0 min-w-0 items-center justify-center">
             <div
               data-testid="word-grid-frame"
-              className="ww-board-square ww-storybook-frame relative overflow-hidden rounded-[22px] border-2 p-1.5 sm:rounded-[28px] sm:p-2.5"
+              className={`ww-board-square ww-storybook-frame relative overflow-hidden rounded-[22px] border-2 p-1.5 sm:rounded-[28px] sm:p-2.5 ${
+                isBoardShaking && !save.settings.reducedMotion
+                  ? 'animate-board-micro-shake'
+                  : ''
+              }`}
               style={{
                 backgroundColor: boardBgColor,
                 borderColor: boardBorderColor,
@@ -1194,7 +1399,34 @@ export function WordBoardScreen({
                   } as React.CSSProperties
                 }
               >
-                {/* Pastel Watercolor Crayon Highlighter SVG Layer (isolation + multiply) */}
+                {/* Cosmetic Tile Skin Backdrop Layer (z-[5] strictly below SVG ribbons at z-10) */}
+                {useCustomTileSkin && (
+                  <div
+                    aria-hidden="true"
+                    data-testid="tile-skin-layer"
+                    className="pointer-events-none absolute inset-0 z-[5] grid gap-[2px] p-[2px]"
+                    style={{
+                      gridTemplateColumns: `repeat(${board.gridSize}, minmax(0, 1fr))`,
+                      gridTemplateRows: `repeat(${board.gridSize}, minmax(0, 1fr))`,
+                    }}
+                  >
+                    {board.grid.map((row, r) =>
+                      row.map((_, c) => (
+                        <div
+                          key={`skin-${r}-${c}`}
+                          style={{
+                            backgroundColor: tileSkin.cellBg,
+                            border: `1px solid ${tileSkin.cellBorder}`,
+                            borderRadius: tileSkin.cellRadius,
+                            boxShadow: tileSkin.shadow,
+                          }}
+                        />
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {/* Pastel Watercolor Crayon Highlighter SVG Layer (isolation + multiply/screen) */}
                 <svg
                   viewBox="0 0 1000 1000"
                   preserveAspectRatio="none"
@@ -1224,10 +1456,19 @@ export function WordBoardScreen({
                             x2={b.x}
                             y2={b.y}
                             stroke={p.color}
-                            strokeOpacity={save.settings.highContrast ? 0.32 : 0.36}
+                            strokeOpacity={
+                              useCustomTileSkin && tileSkin.isDark
+                                ? 0.62
+                                : save.settings.highContrast
+                                ? 0.32
+                                : 0.36
+                            }
                             strokeWidth={ribbonStrokeWidth}
                             strokeLinecap="round"
-                            style={{ mixBlendMode: 'multiply' }}
+                            style={{
+                              mixBlendMode:
+                                useCustomTileSkin && tileSkin.isDark ? 'screen' : 'multiply',
+                            }}
                           />
                         </g>
                       );
@@ -1241,10 +1482,13 @@ export function WordBoardScreen({
                       x2={cellCenter(board.secretGoldenWord.end).x}
                       y2={cellCenter(board.secretGoldenWord.end).y}
                       stroke="#F59E0B"
-                      strokeOpacity={0.44}
+                      strokeOpacity={useCustomTileSkin && tileSkin.isDark ? 0.66 : 0.44}
                       strokeWidth={ribbonStrokeWidth}
                       strokeLinecap="round"
-                      style={{ mixBlendMode: 'multiply' }}
+                      style={{
+                        mixBlendMode:
+                          useCustomTileSkin && tileSkin.isDark ? 'screen' : 'multiply',
+                      }}
                     />
                   )}
 
@@ -1273,7 +1517,7 @@ export function WordBoardScreen({
                           cy={cellCenter(dragCells[0]).y}
                           r={ribbonStrokeWidth * 0.5}
                           fill={trailStyle.activeStroke}
-                          fillOpacity={0.42}
+                          fillOpacity={useCustomTileSkin && tileSkin.isDark ? 0.6 : 0.42}
                         />
                       ) : (
                         <>
@@ -1283,7 +1527,7 @@ export function WordBoardScreen({
                             x2={cellCenter(dragCells[dragCells.length - 1]).x}
                             y2={cellCenter(dragCells[dragCells.length - 1]).y}
                             stroke={trailStyle.activeStroke}
-                            strokeOpacity={0.18}
+                            strokeOpacity={0.22}
                             strokeWidth={ribbonStrokeWidth * 1.2}
                             strokeLinecap="round"
                           />
@@ -1293,10 +1537,13 @@ export function WordBoardScreen({
                             x2={cellCenter(dragCells[dragCells.length - 1]).x}
                             y2={cellCenter(dragCells[dragCells.length - 1]).y}
                             stroke={trailStyle.activeStroke}
-                            strokeOpacity={0.48}
+                            strokeOpacity={useCustomTileSkin && tileSkin.isDark ? 0.68 : 0.48}
                             strokeWidth={ribbonStrokeWidth}
                             strokeLinecap="round"
-                            style={{ mixBlendMode: 'multiply' }}
+                            style={{
+                              mixBlendMode:
+                                useCustomTileSkin && tileSkin.isDark ? 'screen' : 'multiply',
+                            }}
                           />
                         </>
                       )}
@@ -1305,7 +1552,11 @@ export function WordBoardScreen({
                 </svg>
 
                 {/* Sparkle Confetti Canvas Layer */}
-                <ParticleCanvas ref={particleRef} reducedMotion={save.settings.reducedMotion} />
+                <ParticleCanvas
+                  ref={particleRef}
+                  reducedMotion={save.settings.reducedMotion}
+                  victoryFx={victoryFx}
+                />
 
                 {/* Crisp High-Legibility Letter Cells (z-20 strictly above watercolor pills) */}
                 {board.grid.map((row, r) =>
@@ -1326,11 +1577,16 @@ export function WordBoardScreen({
                       activeHint.secondCell !== null &&
                       activeHint.secondCell.r === r &&
                       activeHint.secondCell.c === c;
-                    const isRecentPop =
-                      recentlyFoundWord !== null &&
-                      board.placements
-                        .find((p) => p.word === recentlyFoundWord)
-                        ?.cells.some((cell) => cell.r === r && cell.c === c);
+                    const popIndex = recentPop?.cellIndexMap.get(key);
+                    const isRecentPop = recentPop !== null && popIndex !== undefined;
+                    const popClass =
+                      !recentPop || !isRecentPop || save.settings.reducedMotion
+                        ? ''
+                        : recentPop.combo >= 3
+                        ? 'animate-pop-combo-3'
+                        : recentPop.combo === 2
+                        ? 'animate-pop-combo-2'
+                        : 'animate-pop-found';
 
                     return (
                       <div
@@ -1338,12 +1594,18 @@ export function WordBoardScreen({
                         data-cell={`${r}-${c}`}
                         className={`relative z-20 flex min-h-0 min-w-0 items-center justify-center font-extrabold transition-transform duration-100 ${
                           save.settings.highContrast ? 'ww-grid-letter-lg' : 'ww-grid-letter'
-                        } ${isLeading ? 'scale-[1.16]' : isActive ? 'scale-[1.06]' : ''} ${
-                          isRecentPop ? 'animate-pop-found' : ''
-                        }`}
+                        } ${isLeading ? 'scale-[1.16]' : isActive ? 'scale-[1.06]' : ''} ${popClass}`}
                         style={{
+                          animationDelay:
+                            isRecentPop && !save.settings.reducedMotion
+                              ? `${popIndex * 36}ms`
+                              : undefined,
                           color: save.settings.highContrast
                             ? '#09090B'
+                            : useCustomTileSkin && tileSkin.letterColor
+                            ? isActive
+                              ? tileSkin.activeLetterColor
+                              : tileSkin.letterColor
                             : isActive
                             ? '#111827'
                             : level.theme.ink,

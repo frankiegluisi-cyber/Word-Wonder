@@ -1,5 +1,5 @@
 import { LEVELS, STAR_MILESTONE_CHESTS } from './levels';
-import { SHOP_ITEMS } from './shop';
+import { SHOP_ITEMS, TILE_SKINS, VICTORY_EFFECTS } from './shop';
 import {
   BoardPaperId,
   DailyRunRecord,
@@ -9,7 +9,9 @@ import {
   PlayerProfile,
   SaveStateV2,
   SpeedTierId,
+  TileSkinId,
   TrailStyleId,
+  VictoryEffectId,
   WordsPosition,
 } from './types';
 
@@ -42,9 +44,16 @@ export function createDefaultSaveState(): SaveStateV2 {
     secretWordsFound: 0,
     dailyCompletedDate: null,
     levels,
-    ownedItems: ['trail-sunbeam', 'paper-ivory-linen'],
+    ownedItems: [
+      'trail-sunbeam',
+      'paper-ivory-linen',
+      'tile-classic-ink',
+      'fx-storybook-confetti',
+    ],
     equippedTrail: 'sunbeam',
     equippedPaper: 'ivory-linen',
+    equippedTileSkin: 'classic-ink',
+    equippedVictoryFx: 'storybook-confetti',
     unlockedStickers: [],
     pinnedStickerId: null,
     playerProfile: {
@@ -175,8 +184,26 @@ export function normalizeSaveState(raw: unknown): SaveStateV2 {
   }
 
   const owned = Array.isArray(obj.ownedItems)
-    ? Array.from(new Set(['trail-sunbeam', 'paper-ivory-linen', ...obj.ownedItems]))
+    ? Array.from(
+        new Set([
+          'trail-sunbeam',
+          'paper-ivory-linen',
+          'tile-classic-ink',
+          'fx-storybook-confetti',
+          ...obj.ownedItems,
+        ])
+      )
     : base.ownedItems;
+
+  const equippedTileSkin: TileSkinId =
+    obj.equippedTileSkin && obj.equippedTileSkin in TILE_SKINS
+      ? obj.equippedTileSkin
+      : 'classic-ink';
+
+  const equippedVictoryFx: VictoryEffectId =
+    obj.equippedVictoryFx && obj.equippedVictoryFx in VICTORY_EFFECTS
+      ? obj.equippedVictoryFx
+      : 'storybook-confetti';
 
   const rawPos = obj.settings?.wordsPosition;
   const wordsPosition: WordsPosition = rawPos === 'bottom' ? 'bottom' : 'top';
@@ -225,6 +252,8 @@ export function normalizeSaveState(raw: unknown): SaveStateV2 {
     ownedItems: owned,
     equippedTrail: (obj.equippedTrail as TrailStyleId) || 'sunbeam',
     equippedPaper: (obj.equippedPaper as BoardPaperId) || 'ivory-linen',
+    equippedTileSkin,
+    equippedVictoryFx,
     unlockedStickers: Array.isArray(obj.unlockedStickers)
       ? Array.from(new Set(obj.unlockedStickers))
       : [],
@@ -425,6 +454,7 @@ export function recordLevelCompletion(
   maybeAward('chapter-explorer', completedCount >= 6);
   maybeAward('star-collector', totalStars >= 30);
   maybeAward('aurora-owl', levelId === 20);
+  maybeAward('lexicon-crown', levelId === 40);
 
   const nextState: SaveStateV2 = {
     ...state,
@@ -521,6 +551,12 @@ export function equipShopItem(state: SaveStateV2, itemId: string): SaveStateV2 {
   }
   if (item.kind === 'paper' && item.styleId) {
     return { ...state, equippedPaper: item.styleId as BoardPaperId };
+  }
+  if (item.kind === 'tile' && item.styleId) {
+    return { ...state, equippedTileSkin: item.styleId as TileSkinId };
+  }
+  if (item.kind === 'fx' && item.styleId) {
+    return { ...state, equippedVictoryFx: item.styleId as VictoryEffectId };
   }
   if (item.kind === 'sticker' && item.stickerId) {
     return { ...state, pinnedStickerId: item.stickerId };

@@ -1,4 +1,5 @@
 import {
+  ALL_DIRECTION_KEYS,
   DifficultyTier,
   DirectionKey,
   LevelDifficultySpec,
@@ -12,31 +13,52 @@ export function getTierForLevel(levelId: number): DifficultyTier {
   if (levelId <= 6) return 'Easy-Medium';
   if (levelId <= 12) return 'Medium';
   if (levelId <= 16) return 'Medium-Hard';
-  return 'Hard';
+  if (levelId <= 25) return 'Hard';
+  if (levelId <= 35) return 'Expert';
+  return 'Master';
 }
 
 export function getGridSizeForLevel(levelId: number): number {
   if (levelId <= 6) return 10;
   if (levelId <= 12) return 11;
   if (levelId <= 16) return 12;
-  return 13;
+  if (levelId <= 25) return 13;
+  return 14;
 }
 
 export function getWordCountForLevel(levelId: number): number {
   if (levelId <= 6) return 10;
   if (levelId <= 12) return 11;
-  return 12;
+  if (levelId <= 25) return 12;
+  if (levelId <= 35) return 13;
+  return 14;
 }
 
 /**
  * Smooth continuous decoy rate curve:
  * - Levels 1-8: 0%
  * - Level 9 -> 20: smoothly ramps from 5% to 20%
+ * - Levels 21-25 (Ch 5): 21% -> 23%
+ * - Levels 26-30 (Ch 6): 23.4% -> 25%
+ * - Levels 31-35 (Ch 7): 25.4% -> 27%
+ * - Levels 36-40 (Ch 8): 27.6% -> 30%
  */
 export function getDecoyRateForLevel(levelId: number): number {
   if (levelId <= 8) return 0;
-  const t = Math.min(1, Math.max(0, (levelId - 9) / 11));
-  return Number((0.05 + t * 0.15).toFixed(4));
+  if (levelId <= 20) {
+    const t = Math.min(1, Math.max(0, (levelId - 9) / 11));
+    return Number((0.05 + t * 0.15).toFixed(4));
+  }
+  if (levelId <= 25) {
+    return Number((0.21 + ((levelId - 21) / 4) * 0.02).toFixed(4));
+  }
+  if (levelId <= 30) {
+    return Number((0.23 + ((levelId - 25) / 5) * 0.02).toFixed(4));
+  }
+  if (levelId <= 35) {
+    return Number((0.25 + ((levelId - 30) / 5) * 0.02).toFixed(4));
+  }
+  return Number((0.27 + Math.min(1, (levelId - 35) / 5) * 0.03).toFixed(4));
 }
 
 export function getDirectionRulesForLevel(levelId: number): {
@@ -115,12 +137,70 @@ export function getDirectionRulesForLevel(levelId: number): {
       allowedDirections: ['E', 'S', 'SE', 'NE', 'W', 'N', 'NW', 'SW'],
     };
   }
+  if (levelId <= 20) {
+    return {
+      minForwardDiagonals: 2,
+      maxForwardDiagonals: 4,
+      exactReversedCount: 5,
+      exactReversedDiagonals: 2,
+      allowedDirections: ['E', 'S', 'SE', 'NE', 'W', 'N', 'NW', 'SW'],
+    };
+  }
+  // Chapter 5 (Levels 21-25, Hard, 13x13, 12 words): 5 reversed (2 rev diagonals)
+  if (levelId <= 25) {
+    return {
+      minForwardDiagonals: 2,
+      maxForwardDiagonals: 4,
+      exactReversedCount: 5,
+      exactReversedDiagonals: 2,
+      allowedDirections: ALL_DIRECTION_KEYS,
+    };
+  }
+  // Chapter 6 (Levels 26-30, Expert, 14x14, 13 words): 5-6 reversed (2 rev diagonals)
+  if (levelId <= 27) {
+    return {
+      minForwardDiagonals: 2,
+      maxForwardDiagonals: 4,
+      exactReversedCount: 5,
+      exactReversedDiagonals: 2,
+      allowedDirections: ALL_DIRECTION_KEYS,
+    };
+  }
+  if (levelId <= 30) {
+    return {
+      minForwardDiagonals: 2,
+      maxForwardDiagonals: 4,
+      exactReversedCount: 6,
+      exactReversedDiagonals: 2,
+      allowedDirections: ALL_DIRECTION_KEYS,
+    };
+  }
+  // Chapter 7 (Levels 31-35, Expert, 14x14, 13 words): 6 reversed (3 rev diagonals)
+  if (levelId <= 35) {
+    return {
+      minForwardDiagonals: 2,
+      maxForwardDiagonals: 4,
+      exactReversedCount: 6,
+      exactReversedDiagonals: 3,
+      allowedDirections: ALL_DIRECTION_KEYS,
+    };
+  }
+  // Chapter 8 (Levels 36-40, Master, 14x14, 14 words): 6-7 reversed (3 rev diagonals)
+  if (levelId <= 37) {
+    return {
+      minForwardDiagonals: 2,
+      maxForwardDiagonals: 4,
+      exactReversedCount: 6,
+      exactReversedDiagonals: 3,
+      allowedDirections: ALL_DIRECTION_KEYS,
+    };
+  }
   return {
     minForwardDiagonals: 2,
     maxForwardDiagonals: 4,
-    exactReversedCount: 5,
-    exactReversedDiagonals: 2,
-    allowedDirections: ['E', 'S', 'SE', 'NE', 'W', 'N', 'NW', 'SW'],
+    exactReversedCount: 7,
+    exactReversedDiagonals: 3,
+    allowedDirections: ALL_DIRECTION_KEYS,
   };
 }
 

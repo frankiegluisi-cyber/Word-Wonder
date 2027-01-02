@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Calendar,
@@ -24,7 +24,7 @@ import {
   LEVELS,
   STAR_MILESTONE_CHESTS,
 } from '../game/levels';
-import { STICKERS } from '../game/shop';
+import { getAffordableUnownedCount, STICKERS } from '../game/shop';
 import {
   getCompletedCount,
   getTotalScore,
@@ -46,18 +46,20 @@ interface StageMapProps {
   onOpenStickers: () => void;
   onOpenSettings: () => void;
   onOpenLeaderboard: (tab?: LeaderboardTab, levelId?: number) => void;
-  onClaimMilestoneChest: (chestId: string) => void;
+  onClaimMilestoneChest: (chestId: string) => boolean;
   onBackToTitle: () => void;
 }
 
 type FilterOption = 'ALL' | DifficultyTier;
 
 const FILTER_OPTIONS: ReadonlyArray<{ value: FilterOption; label: string }> = [
-  { value: 'ALL', label: 'All (20)' },
+  { value: 'ALL', label: `All (${LEVELS.length})` },
   { value: 'Easy-Medium', label: 'Easy-Medium' },
   { value: 'Medium', label: 'Medium' },
   { value: 'Medium-Hard', label: 'Medium-Hard' },
   { value: 'Hard', label: 'Hard' },
+  { value: 'Expert', label: 'Expert' },
+  { value: 'Master', label: 'Master' },
 ];
 
 function StarRow({ stars }: { stars: 0 | 1 | 2 | 3 }) {
@@ -290,10 +292,14 @@ export function StageMap({
 }: StageMapProps) {
   const [filter, setFilter] = useState<FilterOption>('ALL');
   const [chestToast, setChestToast] = useState<string | null>(null);
+  const chestToastTimerRef = useRef<number | null>(null);
 
   const totalStars = getTotalStars(save);
   const totalScore = getTotalScore(save);
   const completedCount = getCompletedCount(save);
+  const totalStages = LEVELS.length;
+  const maxStars = totalStages * 3;
+  const affordableCount = useMemo(() => getAffordableUnownedCount(save), [save]);
   const pinnedSticker = useMemo(
     () => STICKERS.find((s) => s.id === save.pinnedStickerId) ?? null,
     [save.pinnedStickerId]
@@ -314,10 +320,25 @@ export function StageMap({
     })).filter((c) => c.stages.length > 0);
   }, [filter]);
 
-  const handleChestClick = (chestId: string, name: string, coins: number) => {
-    onClaimMilestoneChest(chestId);
+  const handleChestClick = (
+    chestId: string,
+    name: string,
+    coins: number,
+    starsRequired: number
+  ) => {
+    if (save.claimedMilestoneChests.includes(chestId) || totalStars < starsRequired) {
+      return;
+    }
+    const ok = onClaimMilestoneChest(chestId);
+    if (!ok) return;
     setChestToast(`Opened ${name}! +${coins} coins`);
-    window.setTimeout(() => setChestToast(null), 2600);
+    if (chestToastTimerRef.current !== null) {
+      window.clearTimeout(chestToastTimerRef.current);
+    }
+    chestToastTimerRef.current = window.setTimeout(() => {
+      setChestToast(null);
+      chestToastTimerRef.current = null;
+    }, 2600);
   };
 
   return (
@@ -369,7 +390,9 @@ export function StageMap({
           <div className="flex items-center gap-3 text-xs sm:text-sm font-bold text-[#3b3648] tabular-nums">
             <span className="inline-flex items-center gap-1" title="Total stars earned">
               <Star className="h-4 w-4 fill-[#f59e0b] text-[#d97706]" aria-hidden="true" />
-              <span>{totalStars}/60</span>
+              <span>
+                {totalStars}/{maxStars}
+              </span>
             </span>
             <span className="hidden sm:inline-flex items-center gap-1 font-mono-num text-[#5b46d6]" title="Total Best Score">
               <Crown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -380,7 +403,7 @@ export function StageMap({
               <span data-testid="coin-balance">{save.coins}</span>
             </span>
             <span className="hidden lg:inline text-xs font-semibold text-[#645d54]">
-              {completedCount}/20 cleared
+              {completedCount}/{totalStages} cleared
             </span>
           </div>
 
@@ -396,11 +419,24 @@ export function StageMap({
             </button>
             <button
               type="button"
+              data-testid="map-shop-btn"
               onClick={onOpenShop}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#fffdf7] px-3 py-2 text-xs font-bold text-[#27203d] ring-1 ring-[#ddd4c5] transition-colors hover:bg-[#f2ece0] whitespace-nowrap shrink-0 cursor-pointer sm:text-sm"
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-[#27203d] transition-colors whitespace-nowrap shrink-0 cursor-pointer sm:text-sm ${
+                affordableCount > 0
+                  ? 'ww-shop-glow bg-[#fffbeb] ring-1 ring-[#f59e0b]/70 hover:bg-[#fef3c7]'
+                  : 'bg-[#fffdf7] ring-1 ring-[#ddd4c5] hover:bg-[#f2ece0]'
+              }`}
             >
               <ShoppingBag className="h-4 w-4 text-[#c83e2b]" aria-hidden="true" />
               <span>Shop</span>
+              {affordableCount > 0 && (
+                <span
+                  data-testid="map-shop-badge"
+                  className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#d98a16] px-1 text-[10px] font-extrabold text-white tabular-nums"
+                >
+                  {affordableCount}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -434,13 +470,13 @@ export function StageMap({
               Whimsical Stage Map
             </h1>
             <p className="mt-1.5 max-w-2xl text-sm text-[#5c564e] sm:text-base">
-              Journey through twenty handcrafted worlds — chase 3-star speed &amp; clean-play
-              mastery to unlock Star Milestone Chests and climb the leaderboard.
+              Journey through {totalStages} handcrafted worlds — chase 3-star speed &amp;
+              clean-play mastery to unlock Star Milestone Chests and climb the leaderboard.
             </p>
             {save.settings.unlockAllTestMode && (
               <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-[#0f766e]">
                 <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Test Mode active — all 20 stages unlocked for instant play</span>
+                <span>Test Mode active — all {totalStages} stages unlocked for instant play</span>
               </div>
             )}
           </div>
@@ -483,7 +519,9 @@ export function StageMap({
               <Star className="h-4 w-4 fill-[#f59e0b] text-[#d97706]" aria-hidden="true" />
               <span className="text-sm font-bold text-[#1e1a2e]">
                 World Star Mastery:{' '}
-                <span className="font-mono-num text-[#b45309]">{totalStars} / 60 ★</span>
+                <span className="font-mono-num text-[#b45309]">
+                  {totalStars} / {maxStars} ★
+                </span>
               </span>
             </div>
             {chestToast ? (
@@ -501,13 +539,13 @@ export function StageMap({
             <div
               className="h-full rounded-full transition-all duration-300"
               style={{
-                width: `${Math.min(100, Math.round((totalStars / 60) * 100))}%`,
+                width: `${Math.min(100, Math.round((totalStars / maxStars) * 100))}%`,
                 background: 'linear-gradient(90deg, #f59e0b 0%, #eab308 60%, #d97706 100%)',
               }}
             />
           </div>
 
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {STAR_MILESTONE_CHESTS.map((chest) => {
               const claimed = save.claimedMilestoneChests.includes(chest.id);
               const unlockedChest = totalStars >= chest.starsRequired;
@@ -518,7 +556,14 @@ export function StageMap({
                   key={chest.id}
                   type="button"
                   disabled={!ready}
-                  onClick={() => handleChestClick(chest.id, chest.name, chest.coinsReward)}
+                  onClick={() =>
+                    handleChestClick(
+                      chest.id,
+                      chest.name,
+                      chest.coinsReward,
+                      chest.starsRequired
+                    )
+                  }
                   data-testid={`milestone-chest-${chest.id}`}
                   className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-all ${
                     claimed

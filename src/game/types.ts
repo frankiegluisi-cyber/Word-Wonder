@@ -22,7 +22,7 @@ export const DIRECTIONS: Record<DirectionKey, DirectionVector> = {
 
 export const ALL_DIRECTION_KEYS: DirectionKey[] = ['E', 'S', 'SE', 'NE', 'W', 'N', 'NW', 'SW'];
 
-export type DifficultyTier = 'Easy-Medium' | 'Medium' | 'Medium-Hard' | 'Hard';
+export type DifficultyTier = 'Easy-Medium' | 'Medium' | 'Medium-Hard' | 'Hard' | 'Expert' | 'Master';
 
 export interface CellCoord {
   r: number;
@@ -135,7 +135,7 @@ export interface LevelDefinition {
   slug: string;
   title: string;
   atmosphere: string;
-  chapter: 1 | 2 | 3 | 4;
+  chapter: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
   tier: DifficultyTier;
   icon: string;
   iconLabel: string;
@@ -207,15 +207,29 @@ export type TrailStyleId =
 
 export type BoardPaperId = 'ivory-linen' | 'warm-parchment' | 'moonlit-vellum' | 'mint-botanical';
 
+export type TileSkinId =
+  | 'classic-ink'
+  | 'honey-stamp'
+  | 'sea-glass'
+  | 'lavender-press'
+  | 'starlight-gold';
+
+export type VictoryEffectId =
+  | 'storybook-confetti'
+  | 'lantern-glow'
+  | 'petal-shower'
+  | 'prism-fireworks'
+  | 'comet-rain';
+
 export interface ShopItem {
   id: string;
-  kind: 'trail' | 'paper' | 'sticker';
+  kind: 'trail' | 'paper' | 'tile' | 'fx' | 'sticker';
   name: string;
   description: string;
   price: number;
   previewColor: string;
   secondaryColor: string;
-  styleId?: TrailStyleId | BoardPaperId;
+  styleId?: TrailStyleId | BoardPaperId | TileSkinId | VictoryEffectId;
   stickerId?: string;
 }
 
@@ -251,6 +265,8 @@ export interface SaveStateV2 {
   ownedItems: string[];
   equippedTrail: TrailStyleId;
   equippedPaper: BoardPaperId;
+  equippedTileSkin?: TileSkinId;
+  equippedVictoryFx?: VictoryEffectId;
   unlockedStickers: string[];
   pinnedStickerId: string | null;
   playerProfile: PlayerProfile;

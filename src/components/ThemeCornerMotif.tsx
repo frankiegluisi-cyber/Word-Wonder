@@ -9,10 +9,10 @@ interface ThemeCornerMotifProps {
  */
 export function ThemeCornerMotif({ levelId, color }: ThemeCornerMotifProps) {
   const getVariant = () => {
-    if (levelId === 3 || levelId === 2 || levelId === 10 || levelId === 19) return 'swirl';
-    if (levelId === 1 || levelId === 6 || levelId === 12 || levelId === 13) return 'leaf';
-    if (levelId === 4 || levelId === 8 || levelId === 18 || levelId === 20) return 'stars';
-    if (levelId === 5 || levelId === 15 || levelId === 17) return 'wave';
+    if (levelId === 3 || levelId === 2 || levelId === 10 || levelId === 19 || levelId === 24 || levelId === 32 || levelId === 35 || levelId === 37) return 'swirl';
+    if (levelId === 1 || levelId === 6 || levelId === 12 || levelId === 13 || levelId === 25 || levelId === 27 || levelId === 31 || levelId === 34) return 'leaf';
+    if (levelId === 4 || levelId === 8 || levelId === 18 || levelId === 20 || levelId === 29 || levelId === 36 || levelId === 39 || levelId === 40) return 'stars';
+    if (levelId === 5 || levelId === 15 || levelId === 17 || levelId === 23 || levelId === 33 || levelId === 38) return 'wave';
     return 'spark';
   };
 

@@ -11,6 +11,7 @@ import {
   RefreshCw,
   RotateCcw,
   Share2,
+  ShoppingBag,
   Sparkles,
   Star,
   Trophy,
@@ -21,9 +22,15 @@ import {
 import { playStarPop, playThreeStarTriumph } from '../game/audio';
 import { formatShareCode, parseShareCode } from '../game/daily';
 import { formatDuration } from '../game/difficulty';
-import { getLevelById } from '../game/levels';
-import { SHOP_ITEMS, STICKERS } from '../game/shop';
-import { GameSettings, SaveStateV2 } from '../game/types';
+import { LEVELS, getLevelById } from '../game/levels';
+import {
+  getAffordableUnownedItems,
+  SHOP_ITEMS,
+  STICKERS,
+  TILE_SKINS,
+  VICTORY_EFFECTS,
+} from '../game/shop';
+import { GameSettings, SaveStateV2, TileSkinId, VictoryEffectId } from '../game/types';
 import { StageCompletionPayload } from './WordBoardScreen';
 
 export function ModalFrame({
@@ -383,6 +390,7 @@ export function SeedShareModal({
 }
 
 export function VictoryModal({
+  save,
   result,
   newlyUnlockedStickers,
   soundEnabled,
@@ -391,7 +399,9 @@ export function VictoryModal({
   onReplayFresh,
   onBackToMap,
   onOpenLeaderboard,
+  onOpenShop,
 }: {
+  save: SaveStateV2;
   result: StageCompletionPayload;
   newlyUnlockedStickers: string[];
   soundEnabled: boolean;
@@ -400,14 +410,20 @@ export function VictoryModal({
   onReplayFresh: () => void;
   onBackToMap: () => void;
   onOpenLeaderboard: () => void;
+  onOpenShop: () => void;
 }) {
   const level = getLevelById(result.levelId);
-  const hasNext = result.levelId < 20;
+  const hasNext = result.levelId < LEVELS.length;
   const unlockedStickerObjs = STICKERS.filter((s) => newlyUnlockedStickers.includes(s.id));
   const [copiedCode, setCopiedCode] = useState(false);
 
   const shareCode = formatShareCode(result.levelId, result.seed);
   const sb = result.scoreBreakdown;
+  const affordableItems = getAffordableUnownedItems(save);
+  const spotlightItem =
+    affordableItems.length > 0
+      ? affordableItems.reduce((best, item) => (item.price > best.price ? item : best))
+      : null;
 
   // Staggered star-pop audio reveal
   useEffect(() => {
@@ -619,6 +635,75 @@ export function VictoryModal({
         </div>
       </div>
 
+      {/* Shop Spotlight Card */}
+      <div
+        data-testid="victory-shop-spotlight"
+        className={`mt-3 flex items-center justify-between gap-3 rounded-2xl border p-3 ${
+          spotlightItem
+            ? `border-[#f59e0b]/60 bg-[#fffbeb] ${!reducedMotion ? 'ww-shop-glow' : ''}`
+            : 'border-[#ebe4d6] bg-[#faf6ed]'
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-[#f59e0b]/40">
+            {spotlightItem ? (
+              <Sparkles
+                className="animate-shop-sparkle h-5 w-5 text-[#d97706]"
+                aria-hidden="true"
+              />
+            ) : (
+              <Coins className="h-5 w-5 text-[#d98a16]" aria-hidden="true" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold text-[#92400e] tabular-nums">
+              <span>+{result.totalCoins} earned</span>
+              <span aria-hidden="true" className="opacity-50">
+                ·
+              </span>
+              <span>{save.coins} coin balance</span>
+            </div>
+            {spotlightItem ? (
+              <div className="truncate text-xs font-bold text-[#1e1a2e]">
+                Ready to unlock:{' '}
+                <span className="text-[#b45309]">{spotlightItem.name}</span>{' '}
+                <span className="text-[11px] font-semibold text-[#6b5c49]">
+                  (
+                  {spotlightItem.kind === 'trail'
+                    ? 'Trail'
+                    : spotlightItem.kind === 'paper'
+                    ? 'Board Paper'
+                    : spotlightItem.kind === 'tile'
+                    ? 'Tile Skin'
+                    : spotlightItem.kind === 'fx'
+                    ? 'Victory FX'
+                    : 'Sticker'}
+                  {' · '}
+                  {spotlightItem.price} coins)
+                </span>
+              </div>
+            ) : (
+              <div className="truncate text-xs font-semibold text-[#615a52]">
+                Keep earning coins for trails, tile skins, victory FX &amp; stickers!
+              </div>
+            )}
+          </div>
+        </div>
+        <button
+          type="button"
+          data-testid="victory-visit-shop-btn"
+          onClick={onOpenShop}
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+            spotlightItem
+              ? 'bg-[#d98a16] text-white hover:bg-[#bd750f]'
+              : 'bg-[#27203d] text-white hover:bg-[#382e57]'
+          }`}
+        >
+          <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{spotlightItem ? 'Visit Shop' : 'Shop'}</span>
+        </button>
+      </div>
+
       {/* Newly Unlocked Milestone Sticker */}
       {unlockedStickerObjs.length > 0 && (
         <div className="mt-3 rounded-2xl border border-[#f2d08b] bg-[#fffbeb] p-3">
@@ -699,21 +784,209 @@ export function CoinShopModal({
   onBuyOrEquip: (itemId: string) => void;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<'trail' | 'paper' | 'sticker'>('trail');
+  const [tab, setTab] = useState<'trail' | 'paper' | 'tile' | 'fx' | 'sticker'>('trail');
   const items = SHOP_ITEMS.filter((i) => i.kind === tab);
+
+  const renderSwatch = (item: (typeof SHOP_ITEMS)[number]) => {
+    const stickerObj = item.stickerId
+      ? STICKERS.find((s) => s.id === item.stickerId)
+      : null;
+
+    if (stickerObj) {
+      return (
+        <div
+          className="flex h-12 w-14 shrink-0 items-center justify-center rounded-xl border text-2xl"
+          style={{
+            backgroundColor: item.previewColor,
+            borderColor: item.secondaryColor,
+          }}
+          aria-hidden="true"
+        >
+          {stickerObj.emoji}
+        </div>
+      );
+    }
+
+    if (item.kind === 'trail') {
+      return (
+        <div
+          className="relative flex h-12 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border"
+          style={{
+            backgroundColor: `${item.previewColor}18`,
+            borderColor: item.secondaryColor,
+          }}
+          aria-hidden="true"
+        >
+          <span
+            className="ww-preview-trail-drift h-3 w-10 rounded-full"
+            style={{
+              background: `linear-gradient(90deg, ${item.secondaryColor}, ${item.previewColor})`,
+              boxShadow: `0 0 10px ${item.previewColor}88`,
+            }}
+          />
+        </div>
+      );
+    }
+
+    if (item.kind === 'tile' && item.styleId && item.styleId in TILE_SKINS) {
+      const skin = TILE_SKINS[item.styleId as TileSkinId];
+      return (
+        <div
+          className="flex h-12 w-14 shrink-0 items-center justify-center gap-0.5 rounded-xl border px-1"
+          style={{
+            backgroundColor: skin.isDark ? '#121024' : '#FAF6ED',
+            borderColor: item.secondaryColor,
+          }}
+          aria-hidden="true"
+        >
+          {skin.previewLetters.map((ch) => (
+            <span
+              key={ch}
+              className="flex h-6 w-4 items-center justify-center text-[10px] font-extrabold"
+              style={{
+                backgroundColor: skin.cellBg === 'transparent' ? '#FFFFFF' : skin.cellBg,
+                border: `1px solid ${
+                  skin.cellBorder === 'transparent' ? '#D6CFC0' : skin.cellBorder
+                }`,
+                borderRadius: '4px',
+                color: skin.letterColor ?? '#242031',
+                boxShadow: skin.shadow,
+              }}
+            >
+              {ch}
+            </span>
+          ))}
+        </div>
+      );
+    }
+
+    if (item.kind === 'fx' && item.styleId && item.styleId in VICTORY_EFFECTS) {
+      const fx = VICTORY_EFFECTS[item.styleId as VictoryEffectId];
+      const animClass =
+        fx.id === 'lantern-glow'
+          ? 'ww-preview-fx-float'
+          : fx.id === 'petal-shower'
+          ? 'ww-preview-fx-petal'
+          : fx.id === 'prism-fireworks'
+          ? 'ww-preview-fx-burst'
+          : fx.id === 'comet-rain'
+          ? 'ww-preview-fx-comet'
+          : 'ww-preview-fx-petal';
+      return (
+        <div
+          className="relative flex h-12 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border"
+          style={{
+            backgroundColor: fx.id === 'comet-rain' ? '#171C3A' : item.previewColor,
+            borderColor: item.secondaryColor,
+          }}
+          aria-hidden="true"
+        >
+          {fx.id === 'prism-fireworks' ? (
+            <span
+              className={`${animClass} h-6 w-6 rounded-full border-2`}
+              style={{ borderColor: fx.palette[0] }}
+            />
+          ) : fx.id === 'comet-rain' ? (
+            <>
+              <span
+                className={`${animClass} h-1 w-8 rounded-full`}
+                style={{
+                  background: `linear-gradient(90deg, transparent, ${fx.palette[0]}, #FFFFFF)`,
+                }}
+              />
+              <span
+                className={`${animClass} absolute top-2.5 left-2 h-1 w-5 rounded-full`}
+                style={{
+                  animationDelay: '0.6s',
+                  background: `linear-gradient(90deg, transparent, ${fx.palette[2]}, #FFFFFF)`,
+                }}
+              />
+            </>
+          ) : fx.id === 'lantern-glow' ? (
+            <div className="flex items-end gap-1.5">
+              <span
+                className={`${animClass} h-4 w-3 rounded-sm`}
+                style={{
+                  backgroundColor: fx.palette[0],
+                  boxShadow: `0 0 8px ${fx.palette[1]}`,
+                }}
+              />
+              <span
+                className={`${animClass} h-3 w-2.5 rounded-sm`}
+                style={{
+                  animationDelay: '0.55s',
+                  backgroundColor: fx.palette[3],
+                  boxShadow: `0 0 6px ${fx.palette[2]}`,
+                }}
+              />
+            </div>
+          ) : fx.id === 'petal-shower' ? (
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`${animClass} h-3 w-2 rounded-full`}
+                style={{ backgroundColor: fx.palette[0] }}
+              />
+              <span
+                className={`${animClass} h-2.5 w-2 rounded-full`}
+                style={{ animationDelay: '0.5s', backgroundColor: fx.palette[2] }}
+              />
+              <span
+                className={`${animClass} h-2.5 w-1.5 rounded-full`}
+                style={{ animationDelay: '1s', backgroundColor: fx.palette[1] }}
+              />
+            </div>
+          ) : (
+            <div className="flex items-center gap-1">
+              <span
+                className={`${animClass} h-2.5 w-1.5 rounded-[2px]`}
+                style={{ backgroundColor: fx.palette[0] }}
+              />
+              <span
+                className={`${animClass} h-2 w-2 rounded-full`}
+                style={{ animationDelay: '0.45s', backgroundColor: fx.palette[3] }}
+              />
+              <span
+                className={`${animClass} h-2.5 w-1.5 rounded-[2px]`}
+                style={{ animationDelay: '0.9s', backgroundColor: fx.palette[4] }}
+              />
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div
+        className="flex h-12 w-14 shrink-0 items-center justify-center rounded-xl border text-2xl"
+        style={{
+          backgroundColor: item.previewColor,
+          borderColor: item.secondaryColor,
+        }}
+        aria-hidden="true"
+      >
+        <span className="font-display text-base font-bold text-[#2b2538]">Aa</span>
+      </div>
+    );
+  };
 
   return (
     <ModalFrame
       title="Wonder Coin Shop"
-      subtitle="Spend coins earned across all 20 stages on glowing trails, stationery papers & stickers."
+      subtitle={`Spend coins earned across all ${LEVELS.length} stages on trails, papers, tile skins, victory FX & stickers.`}
       onClose={onClose}
       maxWidth="max-w-2xl"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" className="inline-flex gap-1 rounded-xl bg-[#efeae0] p-1">
+        <div
+          role="tablist"
+          aria-label="Shop categories"
+          className="flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto rounded-xl bg-[#efeae0] p-1"
+        >
           {[
-            { id: 'trail' as const, label: 'Glowing Trails' },
-            { id: 'paper' as const, label: 'Board Papers' },
+            { id: 'trail' as const, label: 'Trails' },
+            { id: 'paper' as const, label: 'Papers' },
+            { id: 'tile' as const, label: 'Tile Skins' },
+            { id: 'fx' as const, label: 'Victory FX' },
             { id: 'sticker' as const, label: 'Stickers' },
           ].map((t) => (
             <button
@@ -721,8 +994,9 @@ export function CoinShopModal({
               type="button"
               role="tab"
               aria-selected={tab === t.id}
+              data-testid={`shop-tab-${t.id}`}
               onClick={() => setTab(t.id)}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-bold whitespace-nowrap cursor-pointer ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer ${
                 tab === t.id ? 'bg-white text-[#1e1a2e] shadow-xs' : 'text-[#625b52]'
               }`}
             >
@@ -743,37 +1017,21 @@ export function CoinShopModal({
           const equipped =
             (item.kind === 'trail' && save.equippedTrail === item.styleId) ||
             (item.kind === 'paper' && save.equippedPaper === item.styleId) ||
+            (item.kind === 'tile' &&
+              (save.equippedTileSkin ?? 'classic-ink') === item.styleId) ||
+            (item.kind === 'fx' &&
+              (save.equippedVictoryFx ?? 'storybook-confetti') === item.styleId) ||
             (item.kind === 'sticker' && save.pinnedStickerId === item.stickerId);
           const canAfford = save.coins >= item.price;
-          const stickerObj = item.stickerId
-            ? STICKERS.find((s) => s.id === item.stickerId)
-            : null;
 
           return (
             <div
               key={item.id}
+              data-testid={`shop-item-${item.id}`}
               className="flex flex-col justify-between rounded-2xl border border-[#e6dfd2] bg-white p-4"
             >
               <div className="flex items-start gap-3">
-                <div
-                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border text-2xl"
-                  style={{
-                    backgroundColor: item.previewColor,
-                    borderColor: item.secondaryColor,
-                  }}
-                  aria-hidden="true"
-                >
-                  {stickerObj ? (
-                    stickerObj.emoji
-                  ) : item.kind === 'trail' ? (
-                    <span
-                      className="h-3 w-8 rounded-full"
-                      style={{ backgroundColor: item.secondaryColor }}
-                    />
-                  ) : (
-                    <span className="font-display text-base font-bold text-[#2b2538]">Aa</span>
-                  )}
-                </div>
+                {renderSwatch(item)}
                 <div className="min-w-0">
                   <h3 className="font-bold text-sm text-[#1e1a2e]">{item.name}</h3>
                   <p className="mt-0.5 text-xs leading-relaxed text-[#655e55]">
@@ -1023,7 +1281,7 @@ export function SettingsModal({
           {toggleRow(
             'unlockAllTestMode',
             'Unlock All Levels (Test Mode)',
-            'Instantly open all 20 stages on the Stage Map for effortless PC testing.',
+            `Instantly open all ${LEVELS.length} stages on the Stage Map for effortless PC testing.`,
             <Unlock className="h-3.5 w-3.5 text-[#0f766e]" aria-hidden="true" />
           )}
         </div>

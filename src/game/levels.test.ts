@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LEVELS } from './levels';
+import { LEVELS, LEVEL_CHAPTERS, STAR_MILESTONE_CHESTS } from './levels';
 import { generateLevelBoard } from './generator';
 import { validateGeneratedBoard } from './validator';
 import {
@@ -26,9 +26,11 @@ import {
   getGlobalLeaderboard,
   getLevelLeaderboard,
 } from './leaderboard';
+import { getAffordableUnownedCount, SHOP_ITEMS } from './shop';
 import {
   claimMilestoneChest,
   createDefaultSaveState,
+  equipShopItem,
   getTotalScore,
   getTotalStars,
   isLevelUnlocked,
@@ -39,8 +41,19 @@ import {
   updateSettings,
 } from './storage';
 
-test('defines exactly 20 distinct themed levels with zero duplicate target words across all levels', () => {
-  assert.equal(LEVELS.length, 20);
+test('defines exactly 40 distinct themed levels across 8 chapters with zero duplicate target words', () => {
+  assert.equal(LEVELS.length, 40);
+  assert.equal(LEVEL_CHAPTERS.length, 8);
+  assert.equal(
+    LEVEL_CHAPTERS.reduce((sum, ch) => sum + ch.maxStars, 0),
+    LEVELS.length * 3
+  );
+  for (const chestId of ['chest-75', 'chest-95', 'chest-115']) {
+    assert.ok(
+      STAR_MILESTONE_CHESTS.some((c) => c.id === chestId),
+      `Missing milestone chest ${chestId}`
+    );
+  }
 
   const ids = new Set<number>();
   const titles = new Set<string>();
@@ -69,15 +82,28 @@ test('defines exactly 20 distinct themed levels with zero duplicate target words
       seenWords.set(entry.word, level.id);
     }
 
-    assert.ok(level.bonusWords.length >= 10, `Level ${level.id} needs rich bonus word coverage`);
+    assert.ok(level.bonusWords.length >= 12, `Level ${level.id} needs rich bonus word coverage`);
   }
 
-  const level13 = LEVELS[12];
-  assert.equal(level13.id, 13);
-  assert.equal(level13.title, 'Wild Nature');
+  assert.equal(LEVELS[12].id, 13);
+  assert.equal(LEVELS[12].title, 'Wild Nature');
+
+  // Verify fixed whisper typos
+  assert.equal(
+    LEVELS[1].words.find((w) => w.word === 'DINER')?.whisper,
+    'Checkered booths, chrome counters, and warm neon glow.'
+  );
+  assert.equal(
+    LEVELS[5].words.find((w) => w.word === 'SNAIL')?.whisper,
+    'An unhurried traveler carrying its spiral cottage.'
+  );
+  assert.equal(
+    LEVELS[14].words.find((w) => w.word === 'LOBSTER')?.whisper,
+    'An armored reef-crawler peering out from rocky caves.'
+  );
 });
 
-test('continuous difficulty curve ramps smoothly across Levels 1–20 without sudden jumps', () => {
+test('continuous difficulty curve ramps smoothly across Levels 1–40 without sudden jumps', () => {
   let prevAvgLightning = 0;
 
   for (const level of LEVELS) {
@@ -103,12 +129,40 @@ test('continuous difficulty curve ramps smoothly across Levels 1–20 without su
       assert.equal(d.tier, 'Medium-Hard');
       assert.ok(d.exactReversedCount === 2 || d.exactReversedCount === 3);
       assert.equal(d.exactReversedDiagonals, 1);
-    } else {
+    } else if (level.id <= 20) {
       assert.equal(d.gridSize, 13);
       assert.equal(d.wordCount, 12);
       assert.equal(d.tier, 'Hard');
       assert.ok(d.exactReversedCount === 4 || d.exactReversedCount === 5);
       assert.equal(d.exactReversedDiagonals, 2);
+    } else if (level.id <= 25) {
+      assert.equal(d.gridSize, 13);
+      assert.equal(d.wordCount, 12);
+      assert.equal(d.tier, 'Hard');
+      assert.equal(d.exactReversedCount, 5);
+      assert.equal(d.exactReversedDiagonals, 2);
+      assert.ok(d.decoyRate >= 0.21 && d.decoyRate <= 0.23);
+    } else if (level.id <= 30) {
+      assert.equal(d.gridSize, 14);
+      assert.equal(d.wordCount, 13);
+      assert.equal(d.tier, 'Expert');
+      assert.ok(d.exactReversedCount === 5 || d.exactReversedCount === 6);
+      assert.equal(d.exactReversedDiagonals, 2);
+      assert.ok(d.decoyRate > 0.23 && d.decoyRate <= 0.25);
+    } else if (level.id <= 35) {
+      assert.equal(d.gridSize, 14);
+      assert.equal(d.wordCount, 13);
+      assert.equal(d.tier, 'Expert');
+      assert.equal(d.exactReversedCount, 6);
+      assert.equal(d.exactReversedDiagonals, 3);
+      assert.ok(d.decoyRate > 0.25 && d.decoyRate <= 0.27);
+    } else {
+      assert.equal(d.gridSize, 14);
+      assert.equal(d.wordCount, 14);
+      assert.equal(d.tier, 'Master');
+      assert.ok(d.exactReversedCount === 6 || d.exactReversedCount === 7);
+      assert.equal(d.exactReversedDiagonals, 3);
+      assert.ok(d.decoyRate > 0.27 && d.decoyRate <= 0.3);
     }
 
     if (level.id <= 8) {
@@ -117,18 +171,21 @@ test('continuous difficulty curve ramps smoothly across Levels 1–20 without su
       assert.equal(d.decoyRate, 0.05);
     } else if (level.id === 20) {
       assert.equal(d.decoyRate, 0.2);
-    } else {
+    } else if (level.id < 20) {
       assert.ok(d.decoyRate > 0.05 && d.decoyRate < 0.2);
     }
 
     assert.ok(d.speedThresholds.lightningSec < d.speedThresholds.speedySec);
     assert.ok(d.speedThresholds.speedySec < d.speedThresholds.cozySec);
-    assert.ok(d.speedThresholds.lightningSec >= prevAvgLightning - 3);
+    assert.ok(
+      d.speedThresholds.lightningSec >= prevAvgLightning - 3,
+      `Level ${level.id} lightningSec ${d.speedThresholds.lightningSec} dropped below ${prevAvgLightning - 3}`
+    );
     prevAvgLightning = d.speedThresholds.lightningSec;
   }
 });
 
-test('SOLVABILITY VALIDATOR: all 20 levels generate 100% solvable 8-way boards + valid Secret Golden Words', () => {
+test('SOLVABILITY VALIDATOR: all 40 levels generate 100% solvable 8-way boards + valid Secret Golden Words', () => {
   const testSeeds = [101, 2026, 7777];
 
   for (const level of LEVELS) {
@@ -198,10 +255,11 @@ test('Daily seed challenge, share code parsing, combo streaks, and live prefix m
   const d1 = getDailyChallenge(new Date('2026-12-27T12:00:00'));
   const d2 = getDailyChallenge(new Date('2026-12-27T18:30:00'));
   assert.deepEqual(d1, d2);
-  assert.ok(d1.levelId >= 1 && d1.levelId <= 20);
+  assert.ok(d1.levelId >= 1 && d1.levelId <= LEVELS.length);
   assert.equal(formatShareCode(3, 316213), 'WW-S03-316213');
 
   assert.deepEqual(parseShareCode('WW-S03-316213', 1), { levelId: 3, seed: 316213 });
+  assert.deepEqual(parseShareCode('WW-S40-316213', 1), { levelId: 40, seed: 316213 });
   assert.deepEqual(parseShareCode('#316213', 5), { levelId: 5, seed: 316213 });
   assert.equal(parseShareCode('not-a-seed', 1), null);
 
@@ -224,8 +282,8 @@ test('Daily seed challenge, share code parsing, combo streaks, and live prefix m
   assert.equal(matched.has('COOKIE'), false);
 });
 
-test('progression unlocking, backward-compatible save migration, Test Mode, and Coin Shop work cleanly', () => {
-  // Simulate an older v2 save missing the newly added settings/fields
+test('progression unlocking, backward-compatible save migration, Test Mode, and expanded Coin Shop work cleanly', () => {
+  // Simulate an older v2 save missing newly added settings and tile/fx cosmetic fields
   const legacyV2 = {
     version: 2,
     coins: 135,
@@ -244,6 +302,10 @@ test('progression unlocking, backward-compatible save migration, Test Mode, and 
   assert.equal(migrated.coins, 135);
   assert.equal(migrated.unlockedUpTo, 5);
   assert.equal(migrated.equippedTrail, 'cotton-candy');
+  assert.equal(migrated.equippedTileSkin, 'classic-ink');
+  assert.equal(migrated.equippedVictoryFx, 'storybook-confetti');
+  assert.equal(migrated.ownedItems.includes('tile-classic-ink'), true);
+  assert.equal(migrated.ownedItems.includes('fx-storybook-confetti'), true);
   assert.equal(migrated.settings.wordsPosition, 'top');
   assert.equal(migrated.settings.readAloud, false);
   assert.equal(migrated.settings.livePrefixAssist, true);
@@ -270,13 +332,73 @@ test('progression unlocking, backward-compatible save migration, Test Mode, and 
   assert.equal(save.secretWordsFound, 1);
   assert.equal(save.dailyCompletedDate, '2026-12-27');
 
+  // Level 20 awards aurora-owl and unlocks 21; Level 40 awards lexicon-crown and caps at 40
+  const clear20 = recordLevelCompletion(save, {
+    levelId: 20,
+    elapsedSec: 80,
+    stars: 3,
+    speedTier: 'lightning',
+    wordsCount: 12,
+    bonusCount: 0,
+    coinsEarned: 120,
+  });
+  assert.equal(clear20.nextState.unlockedUpTo, 21);
+  assert.equal(clear20.nextState.unlockedStickers.includes('aurora-owl'), true);
+
+  const clear40 = recordLevelCompletion(clear20.nextState, {
+    levelId: 40,
+    elapsedSec: 120,
+    stars: 3,
+    speedTier: 'speedy',
+    wordsCount: 14,
+    bonusCount: 0,
+    coinsEarned: 200,
+  });
+  assert.equal(clear40.nextState.unlockedUpTo, 40);
+  assert.equal(clear40.nextState.unlockedStickers.includes('lexicon-crown'), true);
+
   save = updateSettings(save, { unlockAllTestMode: true, wordsPosition: 'bottom' });
-  assert.equal(isLevelUnlocked(save, 20), true);
+  assert.equal(isLevelUnlocked(save, 40), true);
   assert.equal(save.settings.wordsPosition, 'bottom');
 
   const buy = purchaseShopItem(save, 'trail-cotton-candy');
   assert.equal(buy.ok, true);
   assert.equal(buy.nextState.equippedTrail, 'cotton-candy');
+
+  // Zero % symbols anywhere in SHOP_ITEMS
+  for (const item of SHOP_ITEMS) {
+    assert.ok(!item.name.includes('%'), `Unexpected % in shop item name: ${item.name}`);
+    assert.ok(
+      !item.description.includes('%'),
+      `Unexpected % in shop item description: ${item.description}`
+    );
+  }
+
+  // Affordable unowned count & purchasing/equipping new tile and fx cosmetics
+  const richSave: typeof save = { ...createDefaultSaveState(), coins: 200 };
+  const initialAffordable = getAffordableUnownedCount(richSave);
+  assert.ok(initialAffordable > 0);
+
+  const poorSave: typeof save = { ...createDefaultSaveState(), coins: 0 };
+  assert.equal(getAffordableUnownedCount(poorSave), 0);
+
+  const buyTile = purchaseShopItem(richSave, 'tile-honey-stamp');
+  assert.equal(buyTile.ok, true);
+  assert.equal(buyTile.nextState.equippedTileSkin, 'honey-stamp');
+  assert.ok(buyTile.nextState.ownedItems.includes('tile-honey-stamp'));
+  assert.equal(buyTile.nextState.coins, 90);
+
+  const richForFx: typeof save = { ...buyTile.nextState, coins: 200 };
+  const buyFx = purchaseShopItem(richForFx, 'fx-lantern-glow');
+  assert.equal(buyFx.ok, true);
+  assert.equal(buyFx.nextState.equippedVictoryFx, 'lantern-glow');
+  assert.ok(buyFx.nextState.ownedItems.includes('fx-lantern-glow'));
+  assert.ok(getAffordableUnownedCount(buyFx.nextState) < initialAffordable);
+
+  const switchedBack = equipShopItem(buyFx.nextState, 'tile-classic-ink');
+  assert.equal(switchedBack.equippedTileSkin, 'classic-ink');
+  const switchedFxBack = equipShopItem(switchedBack, 'fx-storybook-confetti');
+  assert.equal(switchedFxBack.equippedVictoryFx, 'storybook-confetti');
 });
 
 test('3-star scoring formula: hint tiers, monotonic speed bonus, combo cap, and 1/2/3 star thresholds', () => {

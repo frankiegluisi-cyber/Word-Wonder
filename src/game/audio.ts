@@ -13,7 +13,7 @@ function getCtx(): AudioContext | null {
       return null;
     }
   }
-  if (sharedCtx.state === 'suspended') {
+  if (sharedCtx.state === 'suspended' || (sharedCtx.state as string) === 'interrupted') {
     sharedCtx.resume().catch(() => {});
   }
   return sharedCtx;
@@ -183,6 +183,51 @@ export function playMilestoneChestOpen(enabled: boolean): void {
   notes.forEach((hz, i) => {
     playMarimbaNote(hz, 0.36, 0.076, i * 0.065);
   });
+}
+
+/** Crisp harmonic coin-clink chime when flying coin sparks land in the HUD badge */
+export function playCoinClink(enabled: boolean, pitchStep = 0): void {
+  if (!enabled) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  const lift = Math.pow(1.06, Math.min(6, Math.max(0, pitchStep)));
+  const now = ctx.currentTime;
+  const fundamentalHz = 1318.51 * lift;
+
+  const osc1 = ctx.createOscillator();
+  const gain1 = ctx.createGain();
+  osc1.type = 'sine';
+  osc1.frequency.setValueAtTime(fundamentalHz, now);
+  osc1.frequency.exponentialRampToValueAtTime(fundamentalHz * 1.12, now + 0.028);
+  gain1.gain.setValueAtTime(0.0001, now);
+  gain1.gain.exponentialRampToValueAtTime(0.048, now + 0.005);
+  gain1.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+  osc1.connect(gain1);
+  gain1.connect(ctx.destination);
+
+  const osc2 = ctx.createOscillator();
+  const gain2 = ctx.createGain();
+  osc2.type = 'triangle';
+  osc2.frequency.setValueAtTime(fundamentalHz * 2, now);
+  gain2.gain.setValueAtTime(0.0001, now);
+  gain2.gain.exponentialRampToValueAtTime(0.024, now + 0.004);
+  gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+  osc2.connect(gain2);
+  gain2.connect(ctx.destination);
+
+  osc1.start(now);
+  osc2.start(now);
+  osc1.stop(now + 0.21);
+  osc2.stop(now + 0.13);
+  osc1.onended = () => {
+    osc1.disconnect();
+    gain1.disconnect();
+  };
+  osc2.onended = () => {
+    osc2.disconnect();
+    gain2.disconnect();
+  };
 }
 
 /**

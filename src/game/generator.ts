@@ -301,19 +301,31 @@ function tryBuildGrid(level: LevelDefinition, attemptSeed: number): GeneratedBoa
 }
 
 /**
- * Generates a guaranteed-solvable board for any of the 20 levels.
+ * Generates a guaranteed-solvable board for any of the 40 levels.
  * Keeps `seed` deterministic so replay/live-generator seeds work reproducibly.
  */
 export function generateLevelBoard(level: LevelDefinition, seed: number): GeneratedBoard {
   const baseSeed = (Math.abs(Math.floor(seed)) || 1) * 2654435761 + level.id * 97;
-  for (let attempt = 0; attempt < 80; attempt++) {
+  let firstValidWithoutGolden: GeneratedBoard | null = null;
+  for (let attempt = 0; attempt < 160; attempt++) {
     const candidate = tryBuildGrid(level, (baseSeed + attempt * 7919) >>> 0);
     if (candidate) {
-      return {
-        ...candidate,
-        seed,
-      };
+      if (candidate.secretGoldenWord !== null || attempt >= 120) {
+        return {
+          ...candidate,
+          seed,
+        };
+      }
+      if (!firstValidWithoutGolden) {
+        firstValidWithoutGolden = {
+          ...candidate,
+          seed,
+        };
+      }
     }
+  }
+  if (firstValidWithoutGolden) {
+    return firstValidWithoutGolden;
   }
   throw new Error(`Unable to pack board for Level ${level.id} (${level.title}) with seed ${seed}`);
 }

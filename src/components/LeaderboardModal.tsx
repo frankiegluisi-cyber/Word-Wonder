@@ -96,7 +96,7 @@ export function LeaderboardModal({
   return (
     <ModalFrame
       title="Wonder Leaderboard"
-      subtitle="Compete for 3-star perfection across all 20 stages and today’s Daily Seed."
+      subtitle={`Compete for 3-star perfection across all ${LEVELS.length} stages and today’s Daily Seed.`}
       onClose={onClose}
       maxWidth="max-w-2xl"
     >
@@ -262,7 +262,7 @@ export function LeaderboardModal({
                     )}
                   </div>
                   <div className="text-[11px] font-semibold text-[#686158] tabular-nums">
-                    {entry.levelsCompleted}/20 stages · {entry.threeStarCount}× 3★
+                    {entry.levelsCompleted}/{LEVELS.length} stages · {entry.threeStarCount}× 3★
                   </div>
                 </div>
               </div>

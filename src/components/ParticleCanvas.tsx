@@ -1,6 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { VICTORY_EFFECTS } from '../game/shop';
+import { VictoryEffectId } from '../game/types';
 
-type ParticleShape = 'dot' | 'sparkle' | 'ribbon' | 'ring';
+type ParticleShape = 'dot' | 'sparkle' | 'ribbon' | 'ring' | 'petal' | 'streak' | 'lantern';
 
 interface Particle {
   active: boolean;
@@ -34,13 +36,19 @@ interface ParticleCanvasProps {
   reducedMotion: boolean;
   ambientMode?: boolean;
   ambientColors?: string[];
+  victoryFx?: VictoryEffectId;
 }
 
-const POOL_SIZE = 180;
+const POOL_SIZE = 220;
 
 export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasProps>(
   function ParticleCanvas(
-    { reducedMotion, ambientMode = false, ambientColors = ['#F59E0B', '#FDE68A', '#FFFDF7'] },
+    {
+      reducedMotion,
+      ambientMode = false,
+      ambientColors = ['#F59E0B', '#FDE68A', '#FFFDF7'],
+      victoryFx = 'storybook-confetti',
+    },
     ref
   ) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -51,6 +59,8 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
     const ambientTimerRef = useRef<number>(0);
     const reducedRef = useRef(reducedMotion);
     reducedRef.current = reducedMotion;
+    const victoryFxRef = useRef<VictoryEffectId>(victoryFx);
+    victoryFxRef.current = victoryFx;
 
     if (poolRef.current.length === 0) {
       for (let i = 0; i < POOL_SIZE; i++) {
@@ -74,11 +84,16 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
       }
     }
 
-    const spawnAmbientMote = (w: number, h: number) => {
-      if (w <= 0 || h <= 0) return;
+    const nextParticle = () => {
       const pool = poolRef.current;
       const p = pool[cursorRef.current];
       cursorRef.current = (cursorRef.current + 1) % POOL_SIZE;
+      return p;
+    };
+
+    const spawnAmbientMote = (w: number, h: number) => {
+      if (w <= 0 || h <= 0) return;
+      const p = nextParticle();
       const palette =
         ambientColors.length > 0 ? ambientColors : ['#F59E0B', '#FDE68A', '#FFFDF7'];
 
@@ -159,6 +174,8 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
           const t = 1 - progress;
           const alpha = p.ambient
             ? Math.sin(progress * Math.PI) * 0.45
+            : p.shape === 'lantern'
+            ? Math.sin(Math.min(1, progress * 1.15) * Math.PI) * 0.92
             : Math.max(0, t);
 
           ctx.save();
@@ -173,13 +190,54 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
             ctx.arc(0, 0, s * 0.65, 0, Math.PI * 2);
             ctx.fill();
           } else if (p.shape === 'ring') {
-            ctx.lineWidth = Math.max(1.2, s * 0.28);
+            ctx.lineWidth = Math.max(1.4, s * 0.3);
             ctx.beginPath();
-            ctx.arc(0, 0, s * (1.2 + progress * 0.8), 0, Math.PI * 2);
+            ctx.arc(0, 0, s * (1.2 + progress * 2.1), 0, Math.PI * 2);
             ctx.stroke();
           } else if (p.shape === 'ribbon') {
             ctx.rotate(p.rotation);
             ctx.fillRect(-s * 0.75, -s * 0.28, s * 1.5, s * 0.56);
+          } else if (p.shape === 'petal') {
+            ctx.rotate(p.rotation);
+            ctx.beginPath();
+            ctx.moveTo(0, -s * 1.15);
+            ctx.bezierCurveTo(s * 0.95, -s * 0.45, s * 0.85, s * 0.8, 0, s * 1.1);
+            ctx.bezierCurveTo(-s * 0.85, s * 0.8, -s * 0.95, -s * 0.45, 0, -s * 1.15);
+            ctx.closePath();
+            ctx.fill();
+          } else if (p.shape === 'lantern') {
+            const radius = p.size * (0.9 + 0.25 * Math.sin(progress * Math.PI));
+            const glow = ctx.createRadialGradient(0, 0, radius * 0.15, 0, 0, radius * 2.1);
+            glow.addColorStop(0, '#FFFBEB');
+            glow.addColorStop(0.45, p.color);
+            glow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(0, 0, radius * 2.1, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#FFFBEB';
+            ctx.beginPath();
+            ctx.roundRect(-radius * 0.52, -radius * 0.68, radius * 1.04, radius * 1.36, radius * 0.35);
+            ctx.fill();
+          } else if (p.shape === 'streak') {
+            const angle = Math.atan2(p.vy, p.vx);
+            ctx.rotate(angle);
+            const len = s * 3.6;
+            const grad = ctx.createLinearGradient(-len, 0, 0, 0);
+            grad.addColorStop(0, 'rgba(255,255,255,0)');
+            grad.addColorStop(0.65, p.color);
+            grad.addColorStop(1, '#FFFFFF');
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = Math.max(1.8, s * 0.48);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-len, 0);
+            ctx.lineTo(0, 0);
+            ctx.stroke();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.arc(0, 0, s * 0.42, 0, Math.PI * 2);
+            ctx.fill();
           } else {
             ctx.rotate(p.rotation);
             ctx.beginPath();
@@ -211,35 +269,115 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
       colors: string[],
       count: number,
       speedScale = 1,
-      includeRibbons = false
+      isCelebration = false
     ) => {
-      const palette = colors.length > 0 ? colors : ['#F59E0B', '#EC4899', '#10B981'];
-      const pool = poolRef.current;
+      const fx = victoryFxRef.current;
+      const fxPalette = VICTORY_EFFECTS[fx]?.palette ?? [];
+      const palette =
+        isCelebration && fxPalette.length > 0
+          ? fxPalette
+          : colors.length > 0
+          ? colors
+          : fxPalette.length > 0
+          ? fxPalette
+          : ['#F59E0B', '#EC4899', '#10B981'];
 
       for (let i = 0; i < count; i++) {
-        const p = pool[cursorRef.current];
-        cursorRef.current = (cursorRef.current + 1) % POOL_SIZE;
-        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.55;
-        const speed = (60 + Math.random() * 125) * speedScale;
+        const p = nextParticle();
         p.active = true;
         p.ambient = false;
-        p.x = cx;
-        p.y = cy;
-        p.vx = Math.cos(angle) * speed;
-        p.vy = Math.sin(angle) * speed - 44;
-        p.gravity = 225;
-        p.drag = 0.95;
-        p.life = 0;
-        p.maxLife = 0.48 + Math.random() * 0.36;
-        p.size = 4 + Math.random() * 4.5;
         p.color = palette[i % palette.length];
-        p.rotation = Math.random() * Math.PI;
-        p.vRot = (Math.random() - 0.5) * 8;
-        if (includeRibbons) {
-          const mod = i % 4;
-          p.shape = mod === 0 ? 'sparkle' : mod === 1 ? 'ribbon' : mod === 2 ? 'dot' : 'ring';
+        p.rotation = Math.random() * Math.PI * 2;
+        p.life = 0;
+
+        if (fx === 'lantern-glow') {
+          const isLantern = isCelebration ? i % 3 === 0 : i % 4 === 0;
+          const spreadAngle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.6;
+          const speed = (isLantern ? 28 + Math.random() * 44 : 45 + Math.random() * 90) * speedScale;
+          p.x = cx + (Math.random() - 0.5) * (isCelebration ? 36 : 10);
+          p.y = cy + (Math.random() - 0.5) * 18;
+          p.vx = Math.cos(spreadAngle) * speed * (isLantern ? 0.55 : 0.9);
+          p.vy = isLantern ? -(75 + Math.random() * 68) : Math.sin(spreadAngle) * speed - 65;
+          p.gravity = isLantern ? -55 : -24;
+          p.drag = 0.975;
+          p.maxLife = isLantern ? 1.05 + Math.random() * 0.45 : 0.65 + Math.random() * 0.35;
+          p.size = isLantern ? 6.5 + Math.random() * 3.5 : 3.2 + Math.random() * 3;
+          p.vRot = (Math.random() - 0.5) * 2.5;
+          p.shape = isLantern ? 'lantern' : 'sparkle';
+        } else if (fx === 'petal-shower') {
+          const spreadAngle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+          const speed = (40 + Math.random() * 88) * speedScale;
+          p.x = cx + (Math.random() - 0.5) * 22;
+          p.y = cy + (Math.random() - 0.5) * 14;
+          p.vx = Math.cos(spreadAngle) * speed * 1.15;
+          p.vy = Math.sin(spreadAngle) * speed * 0.7 - 58;
+          p.gravity = 65;
+          p.drag = 0.985;
+          p.maxLife = 0.95 + Math.random() * 0.55;
+          p.size = 5 + Math.random() * 4.2;
+          p.vRot = (Math.random() - 0.5) * 5.2;
+          p.shape = i % 5 === 0 ? 'sparkle' : 'petal';
+        } else if (fx === 'prism-fireworks') {
+          const isRing = isCelebration && i % 6 === 0;
+          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.32;
+          const speed = (isRing ? 8 : 88 + Math.random() * 140) * speedScale;
+          p.x = cx;
+          p.y = cy;
+          p.vx = Math.cos(angle) * speed;
+          p.vy = Math.sin(angle) * speed - (isRing ? 0 : 28);
+          p.gravity = isRing ? 0 : 195;
+          p.drag = isRing ? 1 : 0.94;
+          p.maxLife = isRing ? 0.62 : 0.58 + Math.random() * 0.34;
+          p.size = isRing ? 9 + Math.random() * 5 : 4.2 + Math.random() * 4.2;
+          p.vRot = (Math.random() - 0.5) * 9;
+          p.shape = isRing ? 'ring' : i % 3 === 0 ? 'sparkle' : i % 3 === 1 ? 'dot' : 'ribbon';
+        } else if (fx === 'comet-rain') {
+          const isComet = isCelebration ? i % 2 === 0 : i % 3 === 0;
+          if (isComet) {
+            p.x = cx + (Math.random() - 0.5) * (isCelebration ? 90 : 26) + 35;
+            p.y = cy + (Math.random() - 0.5) * (isCelebration ? 70 : 22) - 45;
+            const speed = (180 + Math.random() * 130) * speedScale;
+            p.vx = -speed * 0.82;
+            p.vy = speed * 0.68;
+            p.gravity = 40;
+            p.drag = 0.988;
+            p.maxLife = 0.52 + Math.random() * 0.28;
+            p.size = 4.6 + Math.random() * 3.4;
+            p.vRot = 0;
+            p.shape = 'streak';
+          } else {
+            const angle = (Math.PI * 2 * i) / count;
+            const speed = (55 + Math.random() * 105) * speedScale;
+            p.x = cx;
+            p.y = cy;
+            p.vx = Math.cos(angle) * speed;
+            p.vy = Math.sin(angle) * speed - 24;
+            p.gravity = 130;
+            p.drag = 0.96;
+            p.maxLife = 0.5 + Math.random() * 0.32;
+            p.size = 3.5 + Math.random() * 3.5;
+            p.vRot = (Math.random() - 0.5) * 7;
+            p.shape = 'sparkle';
+          }
         } else {
-          p.shape = i % 2 === 0 ? 'dot' : 'sparkle';
+          // Default storybook-confetti
+          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.55;
+          const speed = (60 + Math.random() * 125) * speedScale;
+          p.x = cx;
+          p.y = cy;
+          p.vx = Math.cos(angle) * speed;
+          p.vy = Math.sin(angle) * speed - 44;
+          p.gravity = 225;
+          p.drag = 0.95;
+          p.maxLife = 0.48 + Math.random() * 0.36;
+          p.size = 4 + Math.random() * 4.5;
+          p.vRot = (Math.random() - 0.5) * 8;
+          if (isCelebration) {
+            const mod = i % 4;
+            p.shape = mod === 0 ? 'sparkle' : mod === 1 ? 'ribbon' : mod === 2 ? 'dot' : 'ring';
+          } else {
+            p.shape = i % 2 === 0 ? 'dot' : 'sparkle';
+          }
         }
       }
     };
@@ -290,8 +428,25 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
         const h = canvas.clientHeight;
         if (w === 0 || h === 0) return;
 
+        const fx = victoryFxRef.current;
         const burstPoints =
-          stars === 3
+          fx === 'comet-rain'
+            ? [
+                { x: 0.35, y: 0.22 },
+                { x: 0.68, y: 0.2 },
+                { x: 0.88, y: 0.36 },
+                { x: 0.52, y: 0.48 },
+                { x: 0.78, y: 0.64 },
+              ]
+            : fx === 'lantern-glow'
+            ? [
+                { x: 0.2, y: 0.78 },
+                { x: 0.5, y: 0.84 },
+                { x: 0.8, y: 0.78 },
+                { x: 0.36, y: 0.56 },
+                { x: 0.64, y: 0.56 },
+              ]
+            : stars === 3
             ? [
                 { x: 0.22, y: 0.3 },
                 { x: 0.78, y: 0.3 },
@@ -310,8 +465,12 @@ export const ParticleCanvas = forwardRef<ParticleCanvasHandle, ParticleCanvasPro
                 { x: 0.35, y: 0.6 },
               ];
 
-        const countPerBurst = stars === 3 ? 22 : stars === 2 ? 16 : 14;
-        const celebColors = ['#F59E0B', '#FDE047', '#FB923C', ...colors];
+        const countPerBurst = stars === 3 ? 24 : stars === 2 ? 18 : 14;
+        const fxColors = VICTORY_EFFECTS[fx]?.palette ?? [];
+        const celebColors =
+          fx === 'storybook-confetti'
+            ? ['#F59E0B', '#FDE047', '#FB923C', ...colors]
+            : fxColors;
         for (const pt of burstPoints) {
           spawnAt(pt.x * w, pt.y * h, celebColors, countPerBurst, 1.15, true);
         }

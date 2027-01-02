@@ -1,4 +1,12 @@
-import { BoardPaperId, ShopItem, StickerDefinition, TrailStyleId } from './types';
+import {
+  BoardPaperId,
+  SaveStateV2,
+  ShopItem,
+  StickerDefinition,
+  TileSkinId,
+  TrailStyleId,
+  VictoryEffectId,
+} from './types';
 
 export interface TrailStyleConfig {
   id: TrailStyleId;
@@ -92,6 +100,122 @@ export const BOARD_PAPERS: Record<BoardPaperId, BoardPaperConfig> = {
   },
 };
 
+export interface TileSkinConfig {
+  id: TileSkinId;
+  name: string;
+  cellBg: string;
+  cellBorder: string;
+  cellRadius: string;
+  letterColor: string | null;
+  activeLetterColor: string;
+  shadow: string;
+  isDark: boolean;
+  previewLetters: readonly [string, string, string];
+}
+
+export const TILE_SKINS: Record<TileSkinId, TileSkinConfig> = {
+  'classic-ink': {
+    id: 'classic-ink',
+    name: 'Classic Ink',
+    cellBg: 'transparent',
+    cellBorder: 'transparent',
+    cellRadius: '8px',
+    letterColor: null,
+    activeLetterColor: '#111827',
+    shadow: 'none',
+    isDark: false,
+    previewLetters: ['A', 'B', 'C'],
+  },
+  'honey-stamp': {
+    id: 'honey-stamp',
+    name: 'Honey Stamp',
+    cellBg: 'rgba(254, 243, 199, 0.86)',
+    cellBorder: 'rgba(217, 119, 6, 0.42)',
+    cellRadius: '10px',
+    letterColor: '#5C3006',
+    activeLetterColor: '#2E1602',
+    shadow: 'inset 0 -2px 0 rgba(180, 83, 9, 0.16)',
+    isDark: false,
+    previewLetters: ['A', 'B', 'C'],
+  },
+  'sea-glass': {
+    id: 'sea-glass',
+    name: 'Sea Glass',
+    cellBg: 'rgba(204, 251, 241, 0.72)',
+    cellBorder: 'rgba(13, 148, 136, 0.34)',
+    cellRadius: '11px',
+    letterColor: '#114B47',
+    activeLetterColor: '#062D2A',
+    shadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.8)',
+    isDark: false,
+    previewLetters: ['A', 'B', 'C'],
+  },
+  'lavender-press': {
+    id: 'lavender-press',
+    name: 'Lavender Press',
+    cellBg: 'rgba(243, 232, 255, 0.82)',
+    cellBorder: 'rgba(147, 51, 234, 0.3)',
+    cellRadius: '9px',
+    letterColor: '#4A1D6E',
+    activeLetterColor: '#280A42',
+    shadow: 'inset 0 -2px 0 rgba(180, 145, 58, 0.24)',
+    isDark: false,
+    previewLetters: ['A', 'B', 'C'],
+  },
+  'starlight-gold': {
+    id: 'starlight-gold',
+    name: 'Starlight Gold',
+    cellBg: '#1E1B3A',
+    cellBorder: 'rgba(245, 198, 92, 0.7)',
+    cellRadius: '10px',
+    letterColor: '#FDE68A',
+    activeLetterColor: '#FFFBEB',
+    shadow: 'inset 0 1px 0 rgba(253, 230, 138, 0.25)',
+    isDark: true,
+    previewLetters: ['A', 'B', 'C'],
+  },
+};
+
+export interface VictoryEffectConfig {
+  id: VictoryEffectId;
+  name: string;
+  palette: string[];
+  description: string;
+}
+
+export const VICTORY_EFFECTS: Record<VictoryEffectId, VictoryEffectConfig> = {
+  'storybook-confetti': {
+    id: 'storybook-confetti',
+    name: 'Storybook Confetti',
+    palette: ['#F59E0B', '#FDE047', '#FB923C', '#EC4899', '#38BDF8'],
+    description: 'Cheerful tumbling confetti ribbons and golden sparks.',
+  },
+  'lantern-glow': {
+    id: 'lantern-glow',
+    name: 'Lantern Glow',
+    palette: ['#F59E0B', '#FBBF24', '#FEF08A', '#F97316'],
+    description: 'Warm floating sky-lantern orbs rising softly with amber sparks.',
+  },
+  'petal-shower': {
+    id: 'petal-shower',
+    name: 'Petal Shower',
+    palette: ['#F9A8D4', '#FBCFE8', '#DDD6FE', '#FEF3C7'],
+    description: 'Soft pastel blossom petals fluttering gently across the page.',
+  },
+  'prism-fireworks': {
+    id: 'prism-fireworks',
+    name: 'Prism Fireworks',
+    palette: ['#8B5CF6', '#EC4899', '#06B6D4', '#10B981', '#FBBF24'],
+    description: 'Vibrant starburst rings and sparkling rainbow fountains.',
+  },
+  'comet-rain': {
+    id: 'comet-rain',
+    name: 'Comet Rain',
+    palette: ['#38BDF8', '#818CF8', '#FDE047', '#FFFFFF'],
+    description: 'Glittering stardust comets streaking diagonally across the grid.',
+  },
+};
+
 export const STICKERS: readonly StickerDefinition[] = [
   {
     id: 'sunny-sprout',
@@ -136,7 +260,7 @@ export const STICKERS: readonly StickerDefinition[] = [
   {
     id: 'star-collector',
     name: 'Constellation Crown',
-    caption: 'Halfway across all twenty whimsical realms.',
+    caption: 'Shining brightly across thirty earned stars!',
     emoji: '👑',
     bg: '#EDE9FE',
     ring: '#7C3AED',
@@ -152,6 +276,16 @@ export const STICKERS: readonly StickerDefinition[] = [
     ring: '#DB2777',
     source: 'milestone',
     unlockHint: 'Complete Level 20',
+  },
+  {
+    id: 'lexicon-crown',
+    name: 'Grand Lexicon Crown',
+    caption: 'Supreme champion of all forty Word Wonder realms.',
+    emoji: '👑',
+    bg: '#FEF3C7',
+    ring: '#B45309',
+    source: 'milestone',
+    unlockHint: 'Complete Level 40',
   },
   {
     id: 'teacup-cat',
@@ -196,9 +330,9 @@ export const STICKERS: readonly StickerDefinition[] = [
 ];
 
 /**
- * Calibrated Coin Shop pricing curve across Levels 1–20:
- * Players earn ~60–110 coins per stage clear (+bonus words), giving steady
- * joyful unlocks every 1–2 levels from Level 1 all the way through Level 20.
+ * Calibrated Coin Shop pricing curve across Levels 1-40:
+ * Players earn steady coins per stage clear (+bonus words & milestone chests),
+ * unlocking trails, papers, tile skins, victory FX, and stickers purely cosmetically.
  */
 export const SHOP_ITEMS: readonly ShopItem[] = [
   {
@@ -341,6 +475,121 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
     secondaryColor: '#C026D3',
     stickerId: 'rainbow-unicorn',
   },
+  // Tile Skins (purely visual letter-tile appearance)
+  {
+    id: 'tile-classic-ink',
+    kind: 'tile',
+    name: 'Classic Ink',
+    description: 'Open storybook lettering resting directly on the page.',
+    price: 0,
+    previewColor: '#FFFDF7',
+    secondaryColor: '#D6CFC0',
+    styleId: 'classic-ink',
+  },
+  {
+    id: 'tile-honey-stamp',
+    kind: 'tile',
+    name: 'Honey Stamp',
+    description: 'Warm amber rounded letter stamps with toasted rims.',
+    price: 110,
+    previewColor: '#FEF3C7',
+    secondaryColor: '#D97706',
+    styleId: 'honey-stamp',
+  },
+  {
+    id: 'tile-sea-glass',
+    kind: 'tile',
+    name: 'Sea Glass',
+    description: 'Frosted teal translucent tiles brushed by ocean breeze.',
+    price: 165,
+    previewColor: '#CCFBF1',
+    secondaryColor: '#0D9488',
+    styleId: 'sea-glass',
+  },
+  {
+    id: 'tile-lavender-press',
+    kind: 'tile',
+    name: 'Lavender Press',
+    description: 'Soft embossed plum lettering framed with warm gold trim.',
+    price: 230,
+    previewColor: '#F3E8FF',
+    secondaryColor: '#9333EA',
+    styleId: 'lavender-press',
+  },
+  {
+    id: 'tile-starlight-gold',
+    kind: 'tile',
+    name: 'Starlight Gold',
+    description: 'Midnight-ink collector tiles etched with gleaming gold rims.',
+    price: 340,
+    previewColor: '#1E1B3A',
+    secondaryColor: '#F5C65C',
+    styleId: 'starlight-gold',
+  },
+  // Victory Effects (celebratory particle burst styles)
+  {
+    id: 'fx-storybook-confetti',
+    kind: 'fx',
+    name: 'Storybook Confetti',
+    description: 'Cheerful tumbling confetti ribbons and golden sparks.',
+    price: 0,
+    previewColor: '#FEF3C7',
+    secondaryColor: '#F59E0B',
+    styleId: 'storybook-confetti',
+  },
+  {
+    id: 'fx-lantern-glow',
+    kind: 'fx',
+    name: 'Lantern Glow',
+    description: 'Warm floating lantern orbs rising softly with golden sparks.',
+    price: 125,
+    previewColor: '#FFEDD5',
+    secondaryColor: '#F97316',
+    styleId: 'lantern-glow',
+  },
+  {
+    id: 'fx-petal-shower',
+    kind: 'fx',
+    name: 'Petal Shower',
+    description: 'Soft pastel blossom ribbons drifting gracefully downward.',
+    price: 185,
+    previewColor: '#FCE7F3',
+    secondaryColor: '#EC4899',
+    styleId: 'petal-shower',
+  },
+  {
+    id: 'fx-prism-fireworks',
+    kind: 'fx',
+    name: 'Prism Fireworks',
+    description: 'Vibrant starburst rings and sparkling rainbow fountains.',
+    price: 275,
+    previewColor: '#EDE9FE',
+    secondaryColor: '#8B5CF6',
+    styleId: 'prism-fireworks',
+  },
+  {
+    id: 'fx-comet-rain',
+    kind: 'fx',
+    name: 'Comet Rain',
+    description: 'Diagonal glittering stardust streaks across the sky.',
+    price: 360,
+    previewColor: '#E0F2FE',
+    secondaryColor: '#0284C7',
+    styleId: 'comet-rain',
+  },
 ];
 
 export const WHISPER_PEEK_COST = 15;
+
+export function getAffordableUnownedItems(save: SaveStateV2): ShopItem[] {
+  return SHOP_ITEMS.filter(
+    (item) =>
+      item.price > 0 &&
+      !save.ownedItems.includes(item.id) &&
+      save.coins >= item.price
+  );
+}
+
+export function getAffordableUnownedCount(save: SaveStateV2): number {
+  return getAffordableUnownedItems(save).length;
+}

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Compass, Play, Sparkles, Star, Trophy } from 'lucide-react';
+import { Compass, Play, ShoppingBag, Sparkles, Star, Trophy } from 'lucide-react';
+import titleArtSrc from '../assets/images/word_wonder_title_bg_1798126624464.jpg';
 import { getGlobalLeaderboard } from '../game/leaderboard';
+import { LEVELS } from '../game/levels';
+import { getAffordableUnownedCount } from '../game/shop';
 import { getCompletedCount, getTotalScore, getTotalStars } from '../game/storage';
 import { SaveStateV2 } from '../game/types';
 import { ParticleCanvas } from './ParticleCanvas';
@@ -10,16 +13,16 @@ interface TitleScreenProps {
   onEnterMap: () => void;
   onQuickPlayNext: () => void;
   onOpenLeaderboard: () => void;
+  onOpenShop: () => void;
   isModalOpen?: boolean;
 }
-
-const TITLE_ART_SRC = '/src/assets/images/word_wonder_title_bg_1798126624464.jpg';
 
 export function TitleScreen({
   save,
   onEnterMap,
   onQuickPlayNext,
   onOpenLeaderboard,
+  onOpenShop,
   isModalOpen = false,
 }: TitleScreenProps) {
   const [imgFailed, setImgFailed] = useState(false);
@@ -27,7 +30,10 @@ export function TitleScreen({
   const completed = getCompletedCount(save);
   const totalStars = getTotalStars(save);
   const totalScore = getTotalScore(save);
-  const nextStageId = Math.min(20, Math.max(1, save.unlockedUpTo));
+  const totalStages = LEVELS.length;
+  const maxStars = totalStages * 3;
+  const nextStageId = Math.min(totalStages, Math.max(1, save.unlockedUpTo));
+  const affordableCount = useMemo(() => getAffordableUnownedCount(save), [save]);
   const globalBoard = useMemo(() => getGlobalLeaderboard(save), [save]);
 
   useEffect(() => {
@@ -58,7 +64,7 @@ export function TitleScreen({
       <div className="absolute inset-0 z-0">
         {!imgFailed ? (
           <img
-            src={TITLE_ART_SRC}
+            src={titleArtSrc}
             alt="Sunlit storybook valley of floating lanterns and rolling emerald hills"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
@@ -128,7 +134,7 @@ export function TitleScreen({
             </div>
             <div>
               <div className="text-xs font-extrabold uppercase tracking-wider text-[#8a5a10]">
-                20 Handcrafted Realms
+                {totalStages} Handcrafted Realms
               </div>
               <div className="text-xs font-medium text-[#5a4e6e]">
                 3-Star Mastery · Daily Seeds · Global Ranks
@@ -144,8 +150,8 @@ export function TitleScreen({
           </h1>
 
           <p className="mt-4 max-w-md text-base leading-relaxed text-[#38314b] sm:text-lg">
-            Trace glowing word trails across twenty storybook stages, chase 3-star speed &amp;
-            clean-play perfection, and climb the leaderboard.
+            Trace glowing word trails across {totalStages} storybook stages, chase 3-star speed
+            &amp; clean-play perfection, and climb the leaderboard.
           </p>
 
           {/* Elevated Glass-Parchment Explorer Card */}
@@ -161,7 +167,9 @@ export function TitleScreen({
             </span>
             <span className="inline-flex items-center gap-1 tabular-nums">
               <Star className="h-4 w-4 fill-[#f59e0b] text-[#d97706]" aria-hidden="true" />
-              <span>{totalStars} / 60</span>
+              <span>
+                {totalStars} / {maxStars}
+              </span>
             </span>
             <span aria-hidden="true" className="text-[#c5bcb0]">
               ·
@@ -191,7 +199,7 @@ export function TitleScreen({
               className="inline-flex items-center gap-2.5 rounded-2xl bg-[#27203d] px-7 py-4 text-base font-bold text-[#fffdf7] shadow-lg shadow-[#27203d]/25 transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#352c52] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d98a16] active:translate-y-0 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Compass className="h-5 w-5 text-[#f6c453]" aria-hidden="true" />
-              <span>Explore 20 Stages</span>
+              <span>Explore {totalStages} Stages</span>
             </button>
 
             <button
@@ -205,6 +213,28 @@ export function TitleScreen({
 
             <button
               type="button"
+              data-testid="title-shop-btn"
+              onClick={onOpenShop}
+              className={`inline-flex items-center gap-2 rounded-2xl px-4 py-4 text-sm font-bold text-[#27203d] transition-all duration-150 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d98a16] whitespace-nowrap shrink-0 cursor-pointer ${
+                affordableCount > 0
+                  ? 'ww-shop-glow bg-[#fffbeb] ring-1 ring-[#f59e0b]/70 hover:bg-[#fef3c7]'
+                  : 'bg-[#fffdf7]/88 shadow-sm ring-1 ring-[#27203d]/15 hover:bg-white'
+              }`}
+            >
+              <ShoppingBag className="h-4 w-4 text-[#c83e2b]" aria-hidden="true" />
+              <span>Shop</span>
+              {affordableCount > 0 && (
+                <span
+                  data-testid="title-shop-badge"
+                  className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#d98a16] px-1.5 text-[11px] font-extrabold text-white tabular-nums"
+                >
+                  {affordableCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               data-testid="title-leaderboard-btn"
               onClick={onOpenLeaderboard}
               className="inline-flex items-center gap-2 rounded-2xl bg-[#fffdf7]/88 px-4 py-4 text-sm font-bold text-[#27203d] shadow-sm ring-1 ring-[#d98a16]/35 transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#fffbeb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d98a16] whitespace-nowrap shrink-0 cursor-pointer"
@@ -213,6 +243,16 @@ export function TitleScreen({
               <span>Leaderboard</span>
             </button>
           </div>
+
+          {affordableCount > 0 && (
+            <p className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#fffdf7]/82 px-3 py-1.5 text-xs font-semibold text-[#78350f] ring-1 ring-[#f59e0b]/30">
+              <Sparkles
+                className="animate-shop-sparkle h-3.5 w-3.5 shrink-0 text-[#d97706]"
+                aria-hidden="true"
+              />
+              <span>Spend your coins on glowing trails, tile skins, victory FX &amp; stickers!</span>
+            </p>
+          )}
         </div>
       </div>
 
